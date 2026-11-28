@@ -40,7 +40,9 @@ def _sub(db_session, topic, email, *, last_sent_at=None, max_papers=None):
     sub = crud.create_subscription(
         db_session, topic.id, email, models.SubscriptionCadence.twice_weekly, max_papers
     )
-    sub.last_sent_at = last_sent_at or NOW - timedelta(days=5)
+    # Counted back from the slot, not from now: now - 5 days lands after
+    # Monday's slot from Saturday on, and the subscription isn't due.
+    sub.last_sent_at = last_sent_at or SLOT - timedelta(days=5)
     db_session.commit()
     return sub
 
