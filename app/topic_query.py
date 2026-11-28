@@ -9,6 +9,8 @@ from app.config import Settings, get_settings
 from app.services.arxiv import FIELD_PREFIX
 
 _QUOTES = str.maketrans("", "", '"“”')
+# Inside a catalog phrase these would turn it into query syntax.
+_QUERY_SYNTAX = re.compile(r"[():]|\b(?:AND|OR|ANDNOT)\b")
 
 
 def normalize_query(query: str) -> str:
@@ -26,6 +28,26 @@ def normalize_query(query: str) -> str:
     if not phrase:
         raise ValueError("empty query")
     return phrase
+
+
+def catalog_query(phrases: list[str]) -> str:
+    """A catalog topic's arXiv query: each phrase as an exact match, OR'd.
+
+    Phrases lose quotes and extra whitespace, and a repeat (ignoring case)
+    is dropped. A phrase holding query syntax (a field prefix, parentheses or
+    AND/OR) raises ValueError, as does an empty list. The result starts with
+    a field prefix, so arxiv.py sends it as written."""
+    cleaned: list[str] = []
+    for raw in phrases:
+        phrase = " ".join(raw.translate(_QUOTES).split())
+        if not phrase or phrase.lower() in (c.lower() for c in cleaned):
+            continue
+        if _QUERY_SYNTAX.search(phrase):
+            raise ValueError(f"Phrase {phrase!r} contains query syntax.")
+        cleaned.append(phrase)
+    if not cleaned:
+        raise ValueError("A catalog topic needs at least one phrase.")
+    return " OR ".join(f'all:"{p}"' for p in cleaned)
 
 
 def validate_public_query(query: str, settings: Settings | None = None) -> str:

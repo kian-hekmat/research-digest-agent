@@ -21,8 +21,9 @@ from sqlalchemy import (
     Table,
     UniqueConstraint,
     func,
+    text,
 )
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import ARRAY, UUID
 from sqlalchemy.orm import relationship
 from sqlalchemy.types import UserDefinedType
 
@@ -168,16 +169,22 @@ class Topic(Base):
     __tablename__ = "topics"
     __table_args__ = (
         UniqueConstraint("normalized_query", name="uq_topics_normalized_query"),
+        # Readers pick catalog topics by name, so listed names can't collide.
+        Index(
+            "uq_topics_listed_name", func.lower(text("name")), unique=True,
+            postgresql_where=text("listed"),
+        ),
     )
 
     id = Column(UUID(as_uuid=False), primary_key=True, default=gen_uuid)
-    # Not unique: topics are shared by query, and two subscribers may well
-    # give different topics the same name.
+    # Unique among listed (catalog) topics only: unlisted topics are shared
+    # by query, and two of them may have the same name.
     name = Column(String(200), nullable=False)
     query = Column(String, nullable=False)  # arXiv search query for this topic
     # app.topic_query.normalize_query(query): what makes two topics the same
     # topic, so subscribers who type it differently share one arXiv fetch.
-    normalized_query = Column(String(200), nullable=False, default=_normalized_query_default)
+    # Text, not String(200): a catalog topic's OR'd query can be long.
+    normalized_query = Column(Text, nullable=False, default=_normalized_query_default)
     # What the reader does and doesn't want from this topic, in their words.
     # Shown to the relevance rater; most useful for whole-category queries
     # like `cat:math.NA`, where "relevant to the topic" says little.
@@ -192,8 +199,19 @@ class Topic(Base):
         onupdate=utcnow,
     )
     # High-water mark for arXiv ingestion: the next digest run only pulls papers
-    # published after this. NULL means "never run" -> pull everything.
+    # published after this. NULL means "never run" -> pull the last
+    # `max_paper_age_days`.
     last_checked_at = Column(DateTime(timezone=True), nullable=True)
+
+    # --- the catalog (docs/public-launch-plan.md, section 4) ---
+    # Listed topics are the ones readers can pick. `query` is built from
+    # `phrases` by app.topic_query.catalog_query.
+    listed = Column(Boolean, nullable=False, server_default="false", default=False)
+    phrases = Column(ARRAY(Text), nullable=True)
+    area = Column(String(100), nullable=True)  # groups the public /topics page
+    # Recent arXiv matches per week, and when that was measured.
+    per_week = Column(Float, nullable=True)
+    per_week_checked_at = Column(DateTime(timezone=True), nullable=True)
 
     papers = relationship(
         "Paper", secondary=topic_paper_association, back_populates="topics"
