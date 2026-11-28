@@ -171,20 +171,21 @@ The commands are in `docs/deploy.md`.
    - The owner alert, and the admin list, add and decline actions.
    - Two new account emails through `SendAccountEmailWorkflow`.
 6. `[ADD]` **Seed catalog.** Done: 69 topics across 10 areas in `scripts/catalog_seed.json`, each measured at ≥ 5 papers/week on 2026-11-28, loaded by `python -m app.load_catalog`. Busy topics (LLMs, agents, VLMs, RL, compression, cryptography, code generation) fill the 100-result fetch in a few days, so their counts are low estimates and ingest misses some of their papers on busy days.
-7. **Production cutover** (owner-approved, following CLAUDE.md's deploy steps):
-   1. `scripts/backup.sh`;
-   2. pause all three schedules and stop the worker;
-   3. migrate and deploy;
-   4. delete every topic;
-   5. load the seed;
-   6. the owner signs up through the new flow (doubles as the smoke test below);
-   7. unpause.
+7. **Production cutover.** Done 2026-11-28, about 16:15–16:40 UTC:
+   1. Backed up to `/var/backups/papersweekly/digest_db_20261128T161422Z.dump` (12 MB).
+   2. Paused all three schedules and stopped the worker. Nothing was running.
+   3. Deployed `f86182e` and ran migrations `2c3d4e5f6a7b` and `3d4e5f6a7b8c`.
+   4. Deleted the 7 old topics, with their 7 subscriptions, 267 digests and 10 editions. Kept the 2 subscribers, 1,691 papers and 1,806 `llm_usage` rows.
+   5. Loaded all 69 seed topics. arXiv answered `429` after about 45 requests, so it took three runs of `app.load_catalog` with cool-downs of 2 and 4 minutes. Next time, expect to re-run it.
+   6. Unpaused all three schedules.
+   7. Left for the owner: subscribe through the new flow (section 5).
 8. **Docs.** Done: CLAUDE.md (topics, public pages, age floor, email) and this plan.
 
 
 ### 5. Smoke test and invite
 
-- [ ] Sign up through the real page, confirm, and check the manage link.
+- [ ] Sign up through the real page, confirm, and check the manage link. The owner's two addresses are still confirmed subscribers (with no topics since the 2026-11-28 cutover), so signing up with either one only emails a manage link; add topics from there. A fresh address tests the full signup and confirm flow.
+- [ ] Request a topic from the manage page, then add or decline it at `/admin/topic-requests` and check the reply email.
 - [ ] Trigger a send (or wait for Monday), then check the digest's unsubscribe link and `List-Unsubscribe` header.
 - [ ] Send a digest to a Gmail and an Outlook address and check both land in the inbox, with SPF, DKIM and DMARC passing in the raw headers.
 - [ ] Invite the 5–10 readers.
