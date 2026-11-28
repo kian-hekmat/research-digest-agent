@@ -134,7 +134,7 @@ There is no linter or formatter configured. CI (`.github/workflows/ci.yml`) runs
 
 ## Working in this repo
 
-- **Git.** Commit straight to `main` and push. No branches, no pull requests. Commit and push as the repo's git user, with no Claude or AI attribution anywhere: no `Co-Authored-By`, no "Generated with" lines and no "authored by Claude", in commits, comments or docs. Commit messages are lowercase past-tense sentences ("added send prep: one edition per topic, ...").
+- **Git.** Commit straight to `main` frequently, writing commit messages in under 70 characters tagged as either [FIX] for a bug, [REF] for cleanup that changes no behavior, and [IMP] for improvement or new behavior.  Only push when explicitly told to do so. No branches, no pull requests. Commit and push as the repo's git user, with no Claude or AI attribution anywhere: no `Co-Authored-By`, no "Generated with" lines and no "authored by Claude", in commits, comments or docs. Commit messages are lowercase past-tense sentences after the tag.
 - **Deploying.** Production runs what's pushed to `main`, once it's pulled on the server. Run the full suite locally before pushing. Then on the server: `git pull && $C up -d --build`. Before deploying a change to workflows or models:
   1. confirm nothing is running on the server;
   2. pause `daily-topic-digests`, `send-prep` and `weekly-digest-emails` with `temporal schedule toggle --pause`;
