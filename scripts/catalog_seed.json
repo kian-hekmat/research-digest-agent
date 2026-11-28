@@ -1,0 +1,604 @@
+[
+ {
+  "area": "Machine learning & AI",
+  "name": "Large language models",
+  "phrases": [
+   "large language model",
+   "LLM"
+  ]
+ },
+ {
+  "area": "Machine learning & AI",
+  "name": "RLHF & preference tuning",
+  "phrases": [
+   "RLHF",
+   "reinforcement learning from human feedback",
+   "direct preference optimization",
+   "preference optimization",
+   "reward model"
+  ]
+ },
+ {
+  "area": "Machine learning & AI",
+  "name": "Mechanistic interpretability",
+  "phrases": [
+   "mechanistic interpretability",
+   "sparse autoencoder",
+   "circuit discovery"
+  ]
+ },
+ {
+  "area": "Machine learning & AI",
+  "name": "AI safety & alignment",
+  "phrases": [
+   "AI alignment",
+   "AI safety",
+   "jailbreak",
+   "red teaming"
+  ]
+ },
+ {
+  "area": "Machine learning & AI",
+  "name": "LLM agents & tool use",
+  "phrases": [
+   "LLM agent",
+   "language agent",
+   "agentic",
+   "tool use"
+  ]
+ },
+ {
+  "area": "Machine learning & AI",
+  "name": "Retrieval-augmented generation",
+  "phrases": [
+   "retrieval-augmented generation",
+   "RAG"
+  ]
+ },
+ {
+  "area": "Machine learning & AI",
+  "name": "Diffusion models",
+  "phrases": [
+   "diffusion model",
+   "denoising diffusion",
+   "score-based generative"
+  ]
+ },
+ {
+  "area": "Machine learning & AI",
+  "name": "Vision-language models",
+  "phrases": [
+   "vision-language model",
+   "multimodal large language model",
+   "VLM"
+  ]
+ },
+ {
+  "area": "Machine learning & AI",
+  "name": "Graph neural networks",
+  "phrases": [
+   "graph neural network",
+   "GNN",
+   "message passing neural network"
+  ]
+ },
+ {
+  "area": "Machine learning & AI",
+  "name": "Reinforcement learning",
+  "phrases": [
+   "reinforcement learning",
+   "policy gradient",
+   "offline reinforcement learning"
+  ]
+ },
+ {
+  "area": "Machine learning & AI",
+  "name": "Efficient inference & compression",
+  "phrases": [
+   "quantization",
+   "knowledge distillation",
+   "model compression",
+   "speculative decoding"
+  ]
+ },
+ {
+  "area": "Machine learning & AI",
+  "name": "Federated learning",
+  "phrases": [
+   "federated learning"
+  ]
+ },
+ {
+  "area": "Machine learning & AI",
+  "name": "Continual learning",
+  "phrases": [
+   "continual learning",
+   "catastrophic forgetting"
+  ]
+ },
+ {
+  "area": "Machine learning & AI",
+  "name": "Uncertainty & conformal prediction",
+  "phrases": [
+   "conformal prediction",
+   "Bayesian neural network",
+   "uncertainty quantification"
+  ]
+ },
+ {
+  "area": "Machine learning & AI",
+  "name": "Time series forecasting",
+  "phrases": [
+   "time series forecasting"
+  ]
+ },
+ {
+  "area": "Machine learning & AI",
+  "name": "Recommender systems",
+  "phrases": [
+   "recommender system",
+   "recommendation system"
+  ]
+ },
+ {
+  "area": "Machine learning & AI",
+  "name": "Computer vision: detection & segmentation",
+  "phrases": [
+   "object detection",
+   "semantic segmentation",
+   "instance segmentation"
+  ]
+ },
+ {
+  "area": "Machine learning & AI",
+  "name": "3D vision & neural rendering",
+  "phrases": [
+   "neural radiance field",
+   "NeRF",
+   "Gaussian splatting"
+  ]
+ },
+ {
+  "area": "Machine learning & AI",
+  "name": "Speech recognition & synthesis",
+  "phrases": [
+   "automatic speech recognition",
+   "speech recognition",
+   "text-to-speech"
+  ]
+ },
+ {
+  "area": "Scientific computing",
+  "name": "Physics-informed neural networks",
+  "phrases": [
+   "physics-informed neural network",
+   "PINN",
+   "physics-informed"
+  ]
+ },
+ {
+  "area": "Scientific computing",
+  "name": "Neural operators",
+  "phrases": [
+   "neural operator",
+   "Fourier neural operator",
+   "DeepONet"
+  ]
+ },
+ {
+  "area": "Scientific computing",
+  "name": "Finite element methods",
+  "phrases": [
+   "finite element method",
+   "finite element"
+  ]
+ },
+ {
+  "area": "Scientific computing",
+  "name": "Numerical linear algebra",
+  "phrases": [
+   "numerical linear algebra",
+   "preconditioner",
+   "Krylov"
+  ]
+ },
+ {
+  "area": "Scientific computing",
+  "name": "Optimization algorithms",
+  "phrases": [
+   "convex optimization",
+   "nonconvex optimization",
+   "stochastic gradient descent"
+  ]
+ },
+ {
+  "area": "Scientific computing",
+  "name": "ML for molecules & materials",
+  "phrases": [
+   "machine learning interatomic potential",
+   "molecular property prediction",
+   "materials discovery"
+  ]
+ },
+ {
+  "area": "Scientific computing",
+  "name": "Weather & climate modeling",
+  "phrases": [
+   "weather forecasting",
+   "climate model"
+  ]
+ },
+ {
+  "area": "Scientific computing",
+  "name": "Turbulence & fluid dynamics",
+  "phrases": [
+   "turbulence",
+   "turbulent flow"
+  ]
+ },
+ {
+  "area": "Computer science",
+  "name": "Cryptography",
+  "phrases": [
+   "cryptography",
+   "post-quantum cryptography",
+   "zero-knowledge proof",
+   "homomorphic encryption"
+  ]
+ },
+ {
+  "area": "Computer science",
+  "name": "Differential privacy",
+  "phrases": [
+   "differential privacy",
+   "privacy-preserving"
+  ]
+ },
+ {
+  "area": "Computer science",
+  "name": "Code generation & software engineering",
+  "phrases": [
+   "code generation",
+   "program repair",
+   "software engineering"
+  ]
+ },
+ {
+  "area": "Computer science",
+  "name": "Formal verification",
+  "phrases": [
+   "formal verification",
+   "model checking",
+   "theorem proving"
+  ]
+ },
+ {
+  "area": "Computer science",
+  "name": "Distributed systems",
+  "phrases": [
+   "distributed system",
+   "consensus protocol",
+   "Byzantine fault"
+  ]
+ },
+ {
+  "area": "Computer science",
+  "name": "Blockchain & smart contracts",
+  "phrases": [
+   "blockchain",
+   "smart contract"
+  ]
+ },
+ {
+  "area": "Computer science",
+  "name": "Robot manipulation",
+  "phrases": [
+   "robot manipulation",
+   "robotic grasping",
+   "dexterous manipulation"
+  ]
+ },
+ {
+  "area": "Computer science",
+  "name": "Autonomous driving",
+  "phrases": [
+   "autonomous driving",
+   "self-driving"
+  ]
+ },
+ {
+  "area": "Computer science",
+  "name": "Human-computer interaction",
+  "phrases": [
+   "human-computer interaction",
+   "user study"
+  ]
+ },
+ {
+  "area": "Computer science",
+  "name": "Quantum algorithms",
+  "phrases": [
+   "quantum algorithm",
+   "variational quantum",
+   "quantum circuit"
+  ]
+ },
+ {
+  "area": "Computer science",
+  "name": "Quantum error correction",
+  "phrases": [
+   "quantum error correction",
+   "surface code",
+   "fault-tolerant quantum"
+  ]
+ },
+ {
+  "area": "Mathematics",
+  "name": "Combinatorics & graph theory",
+  "phrases": [
+   "extremal combinatorics",
+   "Ramsey",
+   "graph coloring",
+   "chromatic number"
+  ]
+ },
+ {
+  "area": "Mathematics",
+  "name": "Stochastic processes",
+  "phrases": [
+   "stochastic differential equation",
+   "Brownian motion",
+   "random walk"
+  ]
+ },
+ {
+  "area": "Mathematics",
+  "name": "Random matrix theory",
+  "phrases": [
+   "random matrix"
+  ]
+ },
+ {
+  "area": "Mathematics",
+  "name": "Analysis of PDEs",
+  "phrases": [
+   "Navier-Stokes",
+   "well-posedness",
+   "elliptic equation"
+  ]
+ },
+ {
+  "area": "Mathematics",
+  "name": "Optimal transport",
+  "phrases": [
+   "optimal transport",
+   "Wasserstein distance"
+  ]
+ },
+ {
+  "area": "Mathematics",
+  "name": "Topological data analysis",
+  "phrases": [
+   "topological data analysis",
+   "persistent homology"
+  ]
+ },
+ {
+  "area": "Mathematics",
+  "name": "Number theory",
+  "phrases": [
+   "elliptic curve",
+   "modular form",
+   "L-function"
+  ]
+ },
+ {
+  "area": "Mathematics",
+  "name": "Dynamical systems",
+  "phrases": [
+   "dynamical system",
+   "bifurcation",
+   "ergodic"
+  ]
+ },
+ {
+  "area": "Physics",
+  "name": "Superconductivity",
+  "phrases": [
+   "superconductivity",
+   "superconductor"
+  ]
+ },
+ {
+  "area": "Physics",
+  "name": "Topological materials",
+  "phrases": [
+   "topological insulator",
+   "Weyl semimetal",
+   "topological phase"
+  ]
+ },
+ {
+  "area": "Physics",
+  "name": "Tensor networks & many-body physics",
+  "phrases": [
+   "tensor network",
+   "matrix product state",
+   "many-body localization"
+  ]
+ },
+ {
+  "area": "Physics",
+  "name": "Plasma & fusion",
+  "phrases": [
+   "tokamak",
+   "magnetic confinement",
+   "plasma turbulence"
+  ]
+ },
+ {
+  "area": "Physics",
+  "name": "LHC & collider physics",
+  "phrases": [
+   "Large Hadron Collider",
+   "LHC"
+  ]
+ },
+ {
+  "area": "Physics",
+  "name": "Neutrino physics",
+  "phrases": [
+   "neutrino"
+  ]
+ },
+ {
+  "area": "Astrophysics & cosmology",
+  "name": "Gravitational waves",
+  "phrases": [
+   "gravitational wave",
+   "LIGO"
+  ]
+ },
+ {
+  "area": "Astrophysics & cosmology",
+  "name": "Dark matter",
+  "phrases": [
+   "dark matter"
+  ]
+ },
+ {
+  "area": "Astrophysics & cosmology",
+  "name": "Exoplanets",
+  "phrases": [
+   "exoplanet",
+   "transiting planet"
+  ]
+ },
+ {
+  "area": "Astrophysics & cosmology",
+  "name": "Cosmology",
+  "phrases": [
+   "cosmic microwave background",
+   "large-scale structure",
+   "Hubble tension"
+  ]
+ },
+ {
+  "area": "Astrophysics & cosmology",
+  "name": "Black holes",
+  "phrases": [
+   "black hole"
+  ]
+ },
+ {
+  "area": "Biology & medicine",
+  "name": "Protein structure & design",
+  "phrases": [
+   "protein structure prediction",
+   "protein design",
+   "protein language model",
+   "protein folding",
+   "AlphaFold"
+  ]
+ },
+ {
+  "area": "Biology & medicine",
+  "name": "Single-cell genomics",
+  "phrases": [
+   "single-cell RNA",
+   "scRNA-seq",
+   "single-cell"
+  ]
+ },
+ {
+  "area": "Biology & medicine",
+  "name": "Computational neuroscience",
+  "phrases": [
+   "computational neuroscience",
+   "neural dynamics",
+   "spiking neural network"
+  ]
+ },
+ {
+  "area": "Biology & medicine",
+  "name": "Medical imaging",
+  "phrases": [
+   "medical image segmentation",
+   "medical imaging"
+  ]
+ },
+ {
+  "area": "Biology & medicine",
+  "name": "Epidemic modeling",
+  "phrases": [
+   "epidemic model",
+   "epidemiological model",
+   "SIR model",
+   "epidemic",
+   "disease transmission"
+  ]
+ },
+ {
+  "area": "Statistics",
+  "name": "Bayesian computation",
+  "phrases": [
+   "Markov chain Monte Carlo",
+   "variational inference",
+   "Bayesian inference"
+  ]
+ },
+ {
+  "area": "Statistics",
+  "name": "Causal inference",
+  "phrases": [
+   "causal inference",
+   "causal discovery",
+   "treatment effect"
+  ]
+ },
+ {
+  "area": "Statistics",
+  "name": "High-dimensional statistics",
+  "phrases": [
+   "high-dimensional statistics",
+   "sparse regression",
+   "lasso"
+  ]
+ },
+ {
+  "area": "Economics & finance",
+  "name": "Econometrics",
+  "phrases": [
+   "econometrics",
+   "difference-in-differences",
+   "instrumental variable"
+  ]
+ },
+ {
+  "area": "Economics & finance",
+  "name": "Mechanism design & game theory",
+  "phrases": [
+   "mechanism design",
+   "Nash equilibrium",
+   "auction"
+  ]
+ },
+ {
+  "area": "Economics & finance",
+  "name": "Quantitative finance",
+  "phrases": [
+   "portfolio optimization",
+   "option pricing",
+   "market microstructure"
+  ]
+ },
+ {
+  "area": "Signals & communications",
+  "name": "Wireless communications",
+  "phrases": [
+   "MIMO",
+   "beamforming",
+   "integrated sensing and communication"
+  ]
+ }
+]
