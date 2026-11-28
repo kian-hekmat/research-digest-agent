@@ -96,6 +96,22 @@ def test_window_papers_bounds_are_open_closed(db_session):
     assert [p.arxiv_id for p in papers] == ["after-start", "at-end"]
 
 
+def test_window_papers_drops_papers_submitted_over_14_days_before_the_window_end(db_session):
+    """The Nov 23 immunotherapy digest: a new topic's first fetch brought in
+    papers back to Feb 2025, all inside the edition's window by run time."""
+    topic = _topic(db_session)
+    end = T0 + timedelta(days=3)
+    digest = _digest(db_session, topic, T0 + timedelta(days=1), ["old", "recent", "undated"])
+    dates = {"old": end - timedelta(days=14, seconds=1), "recent": end - timedelta(days=13), "undated": None}
+    for paper in digest.papers:
+        paper.published_at = dates[paper.arxiv_id]
+    db_session.commit()
+
+    papers = crud.window_papers(db_session, topic.id, T0, end)
+
+    assert [p.arxiv_id for p in papers] == ["recent", "undated"]
+
+
 def test_window_papers_dedupes_and_orders_by_arxiv_id(db_session):
     topic = _topic(db_session)
     other = _topic(db_session, "other")

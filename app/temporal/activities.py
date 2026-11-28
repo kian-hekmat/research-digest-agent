@@ -156,10 +156,13 @@ def fetch_arxiv(ctx: DigestContext) -> list[PaperResult]:
     `published > last_checked_at` silently and permanently dropped every paper
     announced after a run that had already moved the watermark past its
     submission time (see Settings.arxiv_lookback_days). Re-fetched papers the
-    topic already has are skipped in `ingest_papers`."""
-    since = ctx.since
-    if since is not None:
-        since = since - timedelta(days=get_settings().arxiv_lookback_days)
+    topic already has are skipped in `ingest_papers`. A new topic (no
+    watermark) looks back `max_paper_age_days`."""
+    settings = get_settings()
+    if ctx.since is None:
+        since = datetime.now(timezone.utc) - timedelta(days=settings.max_paper_age_days)
+    else:
+        since = ctx.since - timedelta(days=settings.arxiv_lookback_days)
     results = search_arxiv(ctx.query, since=since)
     return [
         PaperResult(

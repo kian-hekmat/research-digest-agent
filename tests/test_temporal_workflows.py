@@ -240,7 +240,10 @@ async def test_at_100_percent_of_budget_digests_and_emails_go_out_without_ai_tex
     monkeypatch.setattr(settings, "rag_enabled", False)  # no embedding server in tests
     monkeypatch.setattr(temporal_activities, "Summarizer", Summarizer)
     monkeypatch.setattr(
-        temporal_activities, "search_arxiv", lambda query, since=None: [make_result("2408.0001", "Paper One")]
+        temporal_activities, "search_arxiv",
+        lambda query, since=None: [
+            make_result("2408.0001", "Paper One", published_at=datetime.now(timezone.utc) - timedelta(days=1))
+        ],
     )
 
     topic = _make_topic(db_session)
@@ -526,6 +529,28 @@ async def test_digest_workflow_fetch_looks_back_past_the_watermark(
     await _run_digest(temporal_client, crud.create_digest(db_session, topic.id).id)
 
     assert calls == [watermark - timedelta(days=7)]
+
+
+async def test_a_new_topics_first_fetch_only_takes_the_last_14_days(
+    db_session, temporal_client, monkeypatch
+):
+    """With no watermark the first fetch had no date filter at all, so a
+    rarely-matched phrase took its 100 newest matches however old they were."""
+    topic = _make_topic(db_session)
+    assert topic.last_checked_at is None
+    calls = []
+
+    def fetch(query, since=None):
+        calls.append(since)
+        return []
+
+    monkeypatch.setattr(temporal_activities, "search_arxiv", fetch)
+
+    before = datetime.now(timezone.utc)
+    await _run_digest(temporal_client, crud.create_digest(db_session, topic.id).id)
+
+    [since] = calls
+    assert before - timedelta(days=14, minutes=1) < since <= datetime.now(timezone.utc) - timedelta(days=14)
 
 
 async def test_digest_workflow_catches_a_paper_announced_after_the_watermark_passed_it(
@@ -871,25 +896,25 @@ async def test_send_digest_emails_stamps_email_dates_from_paper_submission(
     """End-to-end version of the date regression: several same-day runs, one
     with papers submitted the day before - every paper is dated by its
     submission day, never the run's."""
-    last_sent = datetime(2026, 9, 14, 19, 11, tzinfo=timezone.utc)
+    last_sent = _days_before_slot(4)
+    run_day = datetime.combine((last_sent + timedelta(days=1)).date(), datetime.min.time(), timezone.utc)
+    submitted = run_day - timedelta(days=1) + timedelta(hours=17)
     topic = _make_topic(db_session)
     _make_subscription(db_session, topic, "me@example.com", last_sent_at=last_sent)
     for hour in (1, 5, 6):
-        _make_completed_digest(
-            db_session, topic, generated_at=datetime(2026, 9, 16, hour, tzinfo=timezone.utc)
-        )
+        _make_completed_digest(db_session, topic, generated_at=run_day + timedelta(hours=hour))
     _make_completed_digest(
         db_session, topic,
-        generated_at=datetime(2026, 9, 16, 1, 18, tzinfo=timezone.utc),
+        generated_at=run_day + timedelta(hours=1, minutes=18),
         papers=[(f"P{i}", None) for i in range(3)],
-        published_at=datetime(2026, 9, 15, 17, tzinfo=timezone.utc),
+        published_at=submitted,
     )
 
     await _run_send_emails(temporal_client, "send-dates")
 
     [(_, content)] = FakeEmailSender.sent
-    assert content.text_body.count("Submitted September 15, 2026") == 3
-    assert "September 16" not in content.text_body
+    assert content.text_body.count(f"Submitted {submitted:%B} {submitted.day}, {submitted.year}") == 3
+    assert f"{run_day:%B} {run_day.day}, {run_day.year}" not in content.text_body
 
 
 # ---------- delivery robustness (missed 2026-10-05 send) ----------

@@ -190,6 +190,11 @@ class Settings(BaseSettings):
     # watermark so late-announced papers aren't dropped; already-ingested ones
     # are skipped by arxiv_id.
     arxiv_lookback_days: int = 7
+    # No paper submitted more than this long before an edition's window end
+    # reaches an email, and a new topic's first fetch looks back only this
+    # far. Without it, a rarely-matched phrase's first fetch took its 100
+    # newest matches however old (the Nov 23 digest went back to Feb 2025).
+    max_paper_age_days: int = 14
 
     # --- ranking (app.services.ranking) ---
     # Author h-indices come from Semantic Scholar when a key is set (fresher

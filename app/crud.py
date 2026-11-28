@@ -1,11 +1,12 @@
 import uuid
 from datetime import datetime, timedelta
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session, contains_eager
 from sqlalchemy.exc import IntegrityError
 
 from app import cadence, models, schemas
+from app.config import get_settings
 from app.topic_query import normalize_query
 
 
@@ -421,7 +422,9 @@ def window_papers(
     db: Session, topic_id: str, start: datetime, end: datetime
 ) -> list[models.Paper]:
     """Papers in the topic's digests completed in (start, end], once each,
-    ordered by arxiv_id."""
+    ordered by arxiv_id. Papers submitted more than `max_paper_age_days`
+    before `end` are left out; undated ones are kept."""
+    floor = end - timedelta(days=get_settings().max_paper_age_days)
     return (
         db.query(models.Paper)
         .filter(
@@ -436,7 +439,8 @@ def window_papers(
                     models.Digest.completed_at > start,
                     models.Digest.completed_at <= end,
                 )
-            )
+            ),
+            or_(models.Paper.published_at.is_(None), models.Paper.published_at >= floor),
         )
         .order_by(models.Paper.arxiv_id)
         .all()
