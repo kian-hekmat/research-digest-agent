@@ -17,7 +17,7 @@ history.
 | Area | v2.2 | v3 | Why |
 |---|---|---|---|
 | Audience at launch | Up to 200 strangers, after a 3-week closed beta of about 20 | 5–10 invited readers. They are the beta | Owner's call: get it running for real people first |
-| Topic preview, broad-phrase refusal, similar-topic suggestions (3b) | To build before launch | **Cut** (confirmed by the owner 2026-11-16). Broad topics: raise `ARXIV_MAX_RESULTS` from 25 to 100 instead | Suggestions had no calibrated threshold for the current embedding model anyway. With a handful of readers, the owner can eyeball topics |
+| Topic preview, broad-phrase refusal, similar-topic suggestions (3b) | To build before launch | **Cut** 2026-11-16, then **replaced** 2026-11-28 by a curated topic catalog with requests (section 4 below) | Free-text phrases sent months-old papers for topics arXiv barely covers (the Nov 23 digest) |
 | Email delivery | Brevo free tier on the service's own domain, with SPF, DKIM and DMARC | **Resend** (free tier: 3,000 emails a month, 100 a day), sending as `Papers Weekly <digest@papersweekly.com>`. Replies aren't received (owner's call, 2026-11-17). Gmail SMTP was used from 2026-11-16 to 2026-11-17 | The owner didn't want mail coming from a personal address. Resend's SMTP needs no code change beyond a display name, and adds no branding |
 | Picks-first email (2d Round 2) | Before launch | **After launch.** Launch with today's email (summaries plus overview) | Quality tuning was already deferred to after launch (decision #20) |
 | Cost and load rehearsal (2e) | 200 subscribers, 100 topics, a week of measurement | **Cut** | Measured on the first live cycle: about $0.007 per topic per send. 10 readers × 5 topics is a few dollars a month against $50 |
@@ -35,7 +35,7 @@ history.
 | OpenAI spend | $50/month, enforced in the app (alert at 80%, AI text stops at 100%); OpenAI project hard limit about $55 |
 | Readers at launch | 5–10, invited. The caps stay as settings: 200 subscribers, 100 active topics, 5 topics per subscriber |
 | Papers per topic per email | 5–10, default 5 |
-| Topics (public) | Phrases only; `cat:` and other field queries are admin-only |
+| Topics (public) | Chosen from the owner's catalog (≥ 5 papers/week); anything else is a request. No paper older than 14 days before the send |
 | Cadence | Weekly, Monday 08:00 `America/New_York` (prep 01:00, ingest 21:30 daily) |
 | arXiv content | Metadata and abstracts only (CC0). No full text, no bulk download |
 | Host | One Hetzner CX23 (2 vCPU / 4 GB) in the EU, about €6/month |
@@ -109,7 +109,74 @@ The commands are in `docs/deploy.md`.
 - [x] Install the backup cron and run it once by hand (03:15 UTC nightly; the first dump was 8.3 MB).
 - [x] Stop the Mac worker for good, so two workers never send. Its schedules are paused too (2026-11-17); the Mac stack is now for development only.
 
-### 4. Smoke test and invite
+### 4. Topic catalog (decided 2026-11-28)
+
+**Why.** Free-text phrases let a reader pick a topic arXiv barely covers. A new topic's first fetch has no date cutoff. So the Nov 23 digest's `immunotherapy` section (about 0.5 arXiv papers a week) showed papers going back to Feb 2025. Exact phrases also undercount: `reinforcement learning from human feedback` gets about 2 a week, because most papers write "RLHF" or "DPO". Measured weekly volume (30-day average, 2026-11-28):
+
+| Topic | Papers/week |
+|---|---|
+| Numerical Analysis (`cat:math.NA`) | ~131 |
+| cryptography | ~63 |
+| PINNs | ~19 |
+| finite element methods | ~16 |
+| RLHF (exact phrase) | ~2 |
+| immunotherapy | ~0.5 |
+| absolute nonsense | 0 |
+
+**Decisions (owner, 2026-11-28):**
+
+| Question | Decision |
+|---|---|
+| Who decides which topics exist | An owner-curated **catalog**. Readers pick from it, and can request anything that isn't listed |
+| What a topic is | A display name plus a few phrases, OR'd into one arXiv query (`all:"RLHF" OR all:"direct preference optimization" OR ...`). The relevance rating already filters out stray matches. This needs no fetch change: field-prefixed queries are already sent as written |
+| Age limit | No paper submitted more than **14 days** before the send slot, on any topic |
+| Picker | The existing topic rows, each with a native `<datalist>` of catalog names (no new JS). The server accepts only listed names |
+| Bar for listing | **≥ 5 papers/week**, measured from the 100 newest matches: those submitted in the last 30 days ÷ 4.3. All 100 inside 30 days means it passes. arXiv's date-range count queries timed out on 2026-11-28; the newest-100 request is the one ingest already makes reliably |
+| What readers see per topic | Name, weekly count and phrases, e.g. "RLHF & preference tuning · ~14 papers/week · RLHF, DPO, preference optimization" |
+| Adding a topic | `POST /admin/catalog` with a name and phrases. It builds the query, measures volume, and refuses under 5/week unless `force=true` |
+| Requests | Stored and sent to the owner as an alert email. The owner resolves each one at `/admin/topic-requests`. **Add**: the requester is subscribed and gets a "your topic is live" email. **Decline**: the requester gets a short email with a reason, optionally naming an existing topic |
+| First catalog | **Broad, about 60 topics**: one or two per major arXiv area. Claude drafts it with measured counts; the owner approves the list before it goes live |
+| Existing topics | **Wiped**, after a backup: every topic, subscription, digest and edition. Papers, embeddings, `llm_usage` (its `topic_id` becomes NULL, so the budget stays right) and the two subscriber rows are kept. The owner re-subscribes through the new flow |
+| Monday Nov 30 send | `weekly-digest-emails` was paused on 2026-11-28 until the cutover is done |
+
+**Cost.** Ingest fetches only topics someone follows (`crud.list_active_topic_ids`). A rating costs about $0.0004, so 60 followed topics at 100 papers a week would be about $11 a month, inside the $50 budget.
+
+**Build order.** Each step is its own commit with tests first. Nothing is pushed until the owner says so.
+
+1. `[FIX]` **Age floor.**
+   - The first fetch asks for the last 14 days (`since = now − 14 d` when `last_checked_at` is NULL, in `activities.py`).
+   - `crud.window_papers` drops papers with `published_at` more than 14 days before the window end.
+2. `[IMP]` **Catalog fields.** A migration adds to `topics`:
+   - `listed` (bool), with names unique among listed topics;
+   - `phrases` (text array);
+   - `area`;
+   - `per_week` and `per_week_checked_at`.
+
+   The query is built from the phrases.
+3. `[IMP]` **`POST/GET/PATCH /admin/catalog`**, with the volume check. Ingest refreshes `per_week` for followed topics from the 100 newest it already fetches; `POST /admin/catalog/recheck` refreshes the rest.
+4. `[IMP]` **Signup and manage use the catalog.**
+   - Each topic row gets a datalist with count and phrases.
+   - Only listed names are accepted.
+   - Manage cards show count and phrases.
+   - Public free-text topics are removed (`validate_public_query` and the public query settings).
+5. `[IMP]` **Topic requests.**
+   - A `topic_requests` table (subscriber, text, status, reason, topic, timestamps) and the request box.
+   - The owner alert, and the admin list, add and decline actions.
+   - Two new account emails through `SendAccountEmailWorkflow`.
+6. `[IMP]` **Seed catalog.** About 60 topics in a seed file, loaded through the endpoint. The dev database is seeded from the same file.
+7. **Production cutover** (owner-approved, following CLAUDE.md's deploy steps):
+   1. `scripts/backup.sh`;
+   2. pause all three schedules and stop the worker;
+   3. migrate and deploy;
+   4. delete every topic;
+   5. load the seed;
+   6. the owner signs up through the new flow (doubles as the smoke test below);
+   7. unpause.
+8. **Docs.** CLAUDE.md (public pages, topics) and this plan.
+
+**Still open:** see the questions after the 2026-11-28 planning session (requests before confirmation, topics per reader, grouping by area).
+
+### 5. Smoke test and invite
 
 - [ ] Sign up through the real page, confirm, and check the manage link.
 - [ ] Trigger a send (or wait for Monday), then check the digest's unsubscribe link and `List-Unsubscribe` header.
@@ -125,7 +192,6 @@ The commands are in `docs/deploy.md`.
 | Item | Revisit when |
 |---|---|
 | Picks-first email, prompt tuning, model choice (2d Round 2, rag-plan §5.11) | Right after launch, or when readers say the email feels generic |
-| Topic preview and broad-phrase refusal | A topic regularly hits `ARXIV_MAX_RESULTS`, or strangers start signing up |
 | Alerts beyond spend and failed ratings/summaries; uptime check; Sentry | A missed Monday goes unnoticed |
 | CI image builds, rollback rehearsal, restore drill | The service has readers who aren't the owner's contacts |
 | A paid Resend plan, or Amazon SES | Daily sends get close to Resend's free 100 a day |
@@ -170,7 +236,7 @@ The commands are in `docs/deploy.md`.
 | 3 | LLM | `gpt-5.4-mini` for ratings, summaries and overviews |
 | 4 | Embeddings | `text-embedding-3-small` at 768 dimensions |
 | 5 | Full text | Off; code removed 2026-11-16 |
-| 6 | Topics | Phrases only for the public; no preview or suggestions at launch (3b cut, reconfirmed 2026-11-16) |
+| 6 | Topics | A curated catalog plus reader requests, with a 14-day age floor (2026-11-28; replaced "phrases only") |
 | 7 | Cadence | Weekly, Monday 08:00 Eastern |
 | 8 | Audience | US residents (signup checkbox), age 13+ |
 | 9 | Email | Resend SMTP as `Papers Weekly <digest@papersweekly.com>`, no reply inbox (2026-11-17; was Gmail SMTP from 2026-11-16) |
