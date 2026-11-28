@@ -127,7 +127,7 @@ def test_signup_ignores_a_stray_label_field(anon_client, db_session, turnstile, 
 def test_manage_page_has_topic_cards_sliders_add_card_and_danger_zone(anon_client, db_session):
     me = _member(db_session, ("rlhf", "reward modeling"))
     page = anon_client.get("/manage", params={"token": tokens.manage_token(me)}).text
-    assert page.count('class="topic-card"') == 3  # two topics and the add card
+    assert page.count('class="topic-card"') == 4  # two topics, the add card and the request card
     sliders = _inputs(page, "papers")
     assert len(sliders) == 3
     for s in sliders:
