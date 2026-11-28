@@ -224,3 +224,34 @@ def subscribe(
     db.commit()
     db.refresh(sub)
     return sub
+
+
+def catalog_topic(db, name, phrases=None, *, area="Machine learning", per_week=14.0, listed=True):
+    """A catalog topic, as POST /admin/catalog would store it (no arXiv
+    call); commits. `phrases` defaults to the name."""
+    from app import models
+    from app.topic_query import catalog_query, clean_phrases, normalize_query
+
+    phrases = clean_phrases(phrases or [name])
+    query = catalog_query(phrases)
+    topic = models.Topic(
+        name=name, query=query, normalized_query=normalize_query(query),
+        listed=listed, phrases=phrases, area=area, per_week=per_week,
+    )
+    db.add(topic)
+    db.commit()
+    return topic
+
+
+def listed_topic(db, name):
+    """The listed topic called `name` (ignoring case), created if missing."""
+    from app.catalog import find_listed
+
+    return find_listed(db, name) or catalog_topic(db, name)
+
+
+@pytest.fixture
+def signup_catalog(db_session):
+    """The catalog topics the signup-form tests type in."""
+    names = ("physics-informed neural networks", "reward modeling", "diffusion language models", "PINNs", "Pólya's urn")
+    return {name: catalog_topic(db_session, name) for name in names}

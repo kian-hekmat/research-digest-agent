@@ -7,18 +7,18 @@ import pytest
 
 from app import crud, models, signup, tokens
 from app.config import get_settings
-from tests.conftest import make_subscriber, subscribe
+from tests.conftest import listed_topic, make_subscriber, subscribe
 
 NOW = datetime.now(timezone.utc)
 
 
 def _pending(db, email="new@example.com", queries=("reward modeling",)):
-    _, sub = signup.record_signup(db, email, [signup.SignupTopic(q, 5) for q in queries], NOW)
+    _, sub = signup.record_signup(db, email, [signup.SignupTopic(listed_topic(db, q).id, 5) for q in queries], NOW)
     return sub
 
 
 def _topic(db, query):
-    return signup.topic_for(db, query)
+    return listed_topic(db, query)
 
 
 def _active_elsewhere(db, query, email):
@@ -105,7 +105,7 @@ def test_new_topic_over_topic_cap_waitlists_only_that_subscription(anon_client, 
     resp = _confirm(anon_client, tokens.confirm_token(sub))
     assert "reward modeling" in resp.text
     db_session.expire_all()
-    held = {s.topic.normalized_query: s.waitlisted_at is not None for s in db_session.get(models.Subscriber, sub.id).subscriptions}
+    held = {s.topic.name: s.waitlisted_at is not None for s in db_session.get(models.Subscriber, sub.id).subscriptions}
     assert held == {"rlhf": False, "reward modeling": True}
 
 
@@ -115,7 +115,7 @@ def test_new_topic_at_soft_spend_waitlisted_existing_topic_not(anon_client, db_s
     sub = _pending(db_session, queries=("rlhf", "reward modeling"))
     _confirm(anon_client, tokens.confirm_token(sub))
     db_session.expire_all()
-    held = {s.topic.normalized_query: s.waitlisted_at is not None for s in db_session.get(models.Subscriber, sub.id).subscriptions}
+    held = {s.topic.name: s.waitlisted_at is not None for s in db_session.get(models.Subscriber, sub.id).subscriptions}
     assert held == {"rlhf": False, "reward modeling": True}
 
 

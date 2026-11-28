@@ -10,6 +10,9 @@ from app import models
 from app.config import get_settings
 from tests.conftest import make_subscriber, subscribe
 
+# The form's topics are catalog names (docs/public-launch-plan.md, section 4).
+pytestmark = pytest.mark.usefixtures("signup_catalog")
+
 CSRF_FIELD = re.compile(r'name="csrf" value="[^"]*"')
 
 
@@ -72,7 +75,7 @@ def test_new_signup_creates_pending_subscriber_and_starts_confirm_email(anon_cli
     sub = _subscriber(db_session, "new@example.com")
     assert sub.confirmed_at is None and sub.us_resident_attested_at is not None
     [s] = sub.subscriptions
-    assert (s.max_papers, s.topic.normalized_query) == (5, "physics-informed neural networks")
+    assert (s.max_papers, s.topic.name) == (5, "physics-informed neural networks")
     assert [c["kind"] for c in sent] == ["confirm"] and "/confirm?token=" in sent[0]["url"]
 
 
@@ -102,7 +105,7 @@ def test_pending_signup_replaces_its_topics(anon_client, db_session, turnstile, 
     anon_client.post("/signup", data=form(anon_client))
     anon_client.post("/signup", data=form(anon_client, topic_0="reward modeling"))
     sub = _subscriber(db_session, "new@example.com")
-    assert [s.topic.normalized_query for s in sub.subscriptions] == ["reward modeling"]
+    assert [s.topic.name for s in sub.subscriptions] == ["reward modeling"]
 
 
 def test_email_case_and_space_variants_hit_one_subscriber(anon_client, db_session, turnstile, sent):
@@ -112,11 +115,13 @@ def test_email_case_and_space_variants_hit_one_subscriber(anon_client, db_sessio
     assert db_session.query(models.Subscriber).count() == 1
 
 
-def test_topics_are_shared_by_normalized_query(anon_client, db_session, turnstile, sent):
+def test_catalog_names_match_ignoring_case_and_spaces(anon_client, db_session, turnstile, sent):
+    topics_before = db_session.query(models.Topic).count()
     anon_client.post("/signup", data=form(anon_client, email="a@example.com", topic_0="PINNs"))
-    anon_client.post("/signup", data=form(anon_client, email="b@example.com", topic_0=' "pinns" '))
-    db_session.expire_all()
-    assert db_session.query(models.Topic).count() == 1
+    anon_client.post("/signup", data=form(anon_client, email="b@example.com", topic_0=" pinns "))
+    a, b = _subscriber(db_session, "a@example.com"), _subscriber(db_session, "b@example.com")
+    assert a.subscriptions[0].topic_id == b.subscriptions[0].topic_id
+    assert db_session.query(models.Topic).count() == topics_before
 
 
 def test_missing_residency_box_rejected_inline_422(anon_client, turnstile, sent):
@@ -133,7 +138,7 @@ def test_duplicate_topics_after_normalizing_rejected(anon_client, turnstile, sen
 def test_typographic_apostrophe_accepted(anon_client, db_session, turnstile, sent):
     resp = anon_client.post("/signup", data=form(anon_client, topic_0="Pólya’s urn"))
     assert resp.status_code == 200
-    assert _subscriber(db_session, "new@example.com").subscriptions[0].topic.normalized_query == "pólya's urn"
+    assert _subscriber(db_session, "new@example.com").subscriptions[0].topic.name == "Pólya's urn"
 
 
 def test_empty_topic_message_is_friendly(anon_client, turnstile, sent):

@@ -1,7 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Sign up{% endblock %}
 {% block head %}<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>{% endblock %}
-{% set examples = ["reward modeling", "diffusion language models", "mechanistic interpretability", "protein structure prediction", "retrieval-augmented generation"] %}
 {% block content %}
 <section class="hero">
   <h1>The new arXiv papers worth your time, every Monday.</h1>
@@ -11,7 +10,7 @@
 </section>
 
 <ol class="steps">
-  <li class="step"><span class="step-num">1</span> Pick up to five topics as plain phrases</li>
+  <li class="step"><span class="step-num">1</span> Pick up to five topics from our list</li>
   <li class="step"><span class="step-num">2</span> We read and rank every new paper</li>
   <li class="step"><span class="step-num">3</span> The best arrive Monday morning</li>
 </ol>
@@ -26,13 +25,15 @@
   </div>
 
   <h2 class="section-title">Your topics</h2>
+  <p class="muted">Start typing to pick a topic. <a href="/catalog">See all topics</a>.</p>
+  {% include "_catalog_datalist.html" %}
   {% if errors.topics %}<p class="error">{{ errors.topics }}</p>{% endif %}
   <div data-topic-list>
     {% for i in range(5) %}
     <div class="topic-card">
       <label class="field-label" for="topic_{{ i }}">Topic</label>
       <div class="topic-head">
-        <input type="text" id="topic_{{ i }}" name="topic_{{ i }}" value="{{ form.get('topic_' ~ i, '') }}" maxlength="200" placeholder="{{ examples[i] }}">
+        <input type="text" id="topic_{{ i }}" name="topic_{{ i }}" value="{{ form.get('topic_' ~ i, '') }}" maxlength="200" list="catalog-topics" autocomplete="off" placeholder="Start typing a topic">
         <button type="button" class="icon-button" data-remove-topic aria-label="Remove this topic" hidden>&times;</button>
       </div>
       {% if errors['topic_' ~ i] %}<span class="error">{{ errors['topic_' ~ i] }}</span>{% endif %}

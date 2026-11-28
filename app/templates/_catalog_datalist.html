@@ -1,0 +1,4 @@
+{# The catalog topics, for every topic input with list="catalog-topics". Needs `catalog`. #}
+<datalist id="catalog-topics">
+{% for t in catalog %}  <option value="{{ t.name }}" label="{{ describe_topic(t) }}">
+{% endfor %}</datalist>

@@ -10,6 +10,7 @@ from fastapi import HTTPException, Request
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 
+from app.catalog import describe
 from app.config import get_settings
 from app.tokens import csrf_ok, csrf_token
 
@@ -17,6 +18,7 @@ logger = logging.getLogger(__name__)
 
 # Jinja2Templates autoescapes .html templates.
 templates = Jinja2Templates(directory=str(Path(__file__).resolve().parent / "templates"))
+templates.env.globals["describe_topic"] = describe
 
 TURNSTILE_VERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify"
 

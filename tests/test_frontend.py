@@ -7,7 +7,10 @@ from pathlib import Path
 import pytest
 
 from app import models, signup, tokens
+from tests.conftest import listed_topic
 from tests.test_public_signup import _subscriber, form, sent, turnstile  # noqa: F401 (fixtures)
+
+pytestmark = pytest.mark.usefixtures("signup_catalog")
 
 NOW = datetime.now(timezone.utc)
 TEMPLATES = Path(__file__).resolve().parent.parent / "app" / "templates"
@@ -22,7 +25,9 @@ def _csrf(c):
 
 
 def _member(db, queries=("rlhf",)):
-    _, sub = signup.record_signup(db, "me@example.com", [signup.SignupTopic(q, 5) for q in queries], NOW)
+    _, sub = signup.record_signup(
+        db, "me@example.com", [signup.SignupTopic(listed_topic(db, q).id, 5) for q in queries], NOW
+    )
     signup.confirm_subscriber(db, sub, NOW, NOW)
     db.refresh(sub)
     return sub
@@ -94,7 +99,7 @@ def test_signup_accepts_topics_with_gaps_between_rows(anon_client, db_session, t
         topic_2="diffusion language models", papers_2="2",
     ))
     assert resp.status_code == 200
-    subs = {s.topic.normalized_query: s.max_papers for s in _subscriber(db_session, "new@example.com").subscriptions}
+    subs = {s.topic.name: s.max_papers for s in _subscriber(db_session, "new@example.com").subscriptions}
     assert subs == {"reward modeling": 5, "diffusion language models": 2}
 
 
@@ -151,5 +156,5 @@ def test_manage_add_accepts_one_paper(anon_client, db_session):
     })
     assert resp.status_code == 200
     db_session.expire_all()
-    subs = {s.topic.normalized_query: s.max_papers for s in db_session.get(models.Subscriber, me.id).subscriptions}
+    subs = {s.topic.name: s.max_papers for s in db_session.get(models.Subscriber, me.id).subscriptions}
     assert subs["reward modeling"] == 1

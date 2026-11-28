@@ -11,6 +11,7 @@
 {% for s in subs %}
 <div class="topic-card">
   <div class="topic-head"><h2 class="topic-name">{{ s.topic.name }}</h2></div>
+  {% if s.topic.listed %}<p class="muted">{{ describe_topic(s.topic) }}</p>{% endif %}
   {% if s.waitlisted_at %}<span class="badge">On the waitlist</span>{% endif %}
   {% if not s.active %}<span class="badge">Paused</span>{% endif %}
   {% if s.waitlisted_at %}<p class="muted">You'll get this topic once there's room.</p>{% endif %}
@@ -33,7 +34,9 @@
   <form method="post" action="/manage/add">
     {{ hidden_fields() }}
     <label class="field-label" for="new-topic">Add a topic</label>
-    <input type="text" id="new-topic" name="topic" maxlength="200" required placeholder="reward modeling">
+    {% include "_catalog_datalist.html" %}
+    <input type="text" id="new-topic" name="topic" maxlength="200" list="catalog-topics" autocomplete="off" required placeholder="Start typing a topic">
+    <p class="muted"><a href="/catalog">See all topics</a></p>
     <div class="topic-preview" hidden></div>
     {% with name="papers", id="papers-new", value=5 %}{% include "_papers_slider.html" %}{% endwith %}
     <div class="topic-actions"><button type="submit">Add topic</button></div>

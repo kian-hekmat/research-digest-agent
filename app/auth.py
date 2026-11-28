@@ -10,7 +10,7 @@ from app.config import get_settings
 # description.
 PUBLIC_PATHS = {
     "/health", "/signup", "/manage-link", "/terms", "/privacy", "/confirm",
-    "/manage", "/manage/{action}", "/unsubscribe", "/resubscribe",
+    "/manage", "/manage/{action}", "/unsubscribe", "/resubscribe", "/catalog",
 }
 
 

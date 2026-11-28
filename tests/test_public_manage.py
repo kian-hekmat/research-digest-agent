@@ -7,7 +7,7 @@ import pytest
 
 from app import crud, models, signup, tokens
 from app.config import get_settings
-from tests.conftest import make_subscriber, subscribe
+from tests.conftest import listed_topic, make_subscriber, subscribe
 
 NOW = datetime.now(timezone.utc)
 
@@ -17,8 +17,9 @@ def _csrf(c):
 
 
 def _active_member(db, email="me@example.com", queries=("rlhf",)):
-    """A confirmed subscriber with active subscriptions to `queries`."""
-    _, sub = signup.record_signup(db, email, [signup.SignupTopic(q, 5) for q in queries], NOW)
+    """A confirmed subscriber with active subscriptions to the catalog topics
+    named `queries`."""
+    _, sub = signup.record_signup(db, email, [signup.SignupTopic(listed_topic(db, q).id, 5) for q in queries], NOW)
     signup.confirm_subscriber(db, sub, NOW, NOW)
     db.refresh(sub)
     return sub
@@ -31,7 +32,7 @@ def _post(c, path, token, **data):
 def _subs(db, sub_id):
     db.expire_all()
     s = db.get(models.Subscriber, sub_id)
-    return {x.topic.normalized_query: x for x in s.subscriptions} if s else None
+    return {x.topic.name: x for x in s.subscriptions} if s else None
 
 
 def test_manage_page_lists_only_this_subscribers_topics(anon_client, db_session):
@@ -39,8 +40,10 @@ def test_manage_page_lists_only_this_subscribers_topics(anon_client, db_session)
     _active_member(db_session, "other@example.com", queries=("pinns",))
     page = anon_client.get("/manage", params={"token": tokens.manage_token(me)})
     assert page.status_code == 200
-    assert "rlhf" in page.text and "reward modeling" in page.text
-    assert "pinns" not in page.text and "other@example.com" not in page.text
+    # Topic cards only: the add-a-topic list offers the whole catalog.
+    assert '<h2 class="topic-name">rlhf</h2>' in page.text
+    assert '<h2 class="topic-name">reward modeling</h2>' in page.text
+    assert '<h2 class="topic-name">pinns</h2>' not in page.text and "other@example.com" not in page.text
 
 
 def test_update_papers(anon_client, db_session):
@@ -70,6 +73,7 @@ def test_remove_topic_leaves_topic_row(anon_client, db_session):
 def test_add_topic_validates_and_caps_at_five(anon_client, db_session):
     me = _active_member(db_session, queries=("a one", "b two", "c three", "d four"))
     token = tokens.manage_token(me)
+    listed_topic(db_session, "e five"), listed_topic(db_session, "f six")
     assert _post(anon_client, "/manage/add", token, topic="cat:cs.LG", papers="5").status_code == 422
     assert _post(anon_client, "/manage/add", token, topic="e five", papers="5").status_code == 200
     resp = _post(anon_client, "/manage/add", token, topic="f six", papers="5")
@@ -86,6 +90,7 @@ def test_add_existing_topic_twice_rejected(anon_client, db_session):
 def test_add_new_topic_over_cap_waitlisted(anon_client, db_session, monkeypatch):
     me = _active_member(db_session)
     monkeypatch.setattr(get_settings(), "max_active_topics", 1)
+    listed_topic(db_session, "reward modeling")
     resp = _post(anon_client, "/manage/add", tokens.manage_token(me), topic="reward modeling", papers="5")
     assert resp.status_code == 200 and "waitlist" in resp.text.lower()
     assert _subs(db_session, me.id)["reward modeling"].waitlisted_at is not None
@@ -267,7 +272,8 @@ def test_resignup_after_unsubscribe_needs_confirmation(anon_client, db_session):
     me = _active_member(db_session)
     anon_client.post("/unsubscribe?token=" + tokens.unsubscribe_token(me.id, None))
     db_session.expire_all()
-    kind, sub = signup.record_signup(db_session, "me@example.com", [signup.SignupTopic("pinns", 5)], NOW)
+    pinns = listed_topic(db_session, "pinns")
+    kind, sub = signup.record_signup(db_session, "me@example.com", [signup.SignupTopic(pinns.id, 5)], NOW)
     assert kind == "confirm"
     assert crud.active_subscriptions_query(db_session).count() == 0
     signup.confirm_subscriber(db_session, sub, datetime.now(timezone.utc), datetime.now(timezone.utc))

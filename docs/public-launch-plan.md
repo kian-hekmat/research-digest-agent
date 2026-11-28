@@ -138,7 +138,7 @@ The commands are in `docs/deploy.md`.
 | First catalog | **Broad, about 60 topics**: one or two per major arXiv area. Claude drafts it with measured counts; the owner approves the list before it goes live |
 | Existing topics | **Wiped**, after a backup: every topic, subscription, digest and edition. Papers, embeddings, `llm_usage` (its `topic_id` becomes NULL, so the budget stays right) and the two subscriber rows are kept. The owner re-subscribes through the new flow |
 | Where requests come from | **Confirmed readers only**: the box is on the manage page, and the confirmed page links to it. No requests at signup |
-| Browsing | A public **`/topics`** page lists every catalog topic by area, with count and phrases. Signup links to it ("See all topics") |
+| Browsing | A public **`/catalog`** page lists every catalog topic by area, with count and phrases. Signup links to it ("See all topics"). It's `/catalog`, not `/topics`, because `/topics` is the admin topics API |
 | Topics per reader | Still **5** |
 | Monday Nov 30 send | `weekly-digest-emails` was paused on 2026-11-28 until the cutover is done |
 
@@ -165,7 +165,7 @@ The commands are in `docs/deploy.md`.
    - Only listed names are accepted.
    - Manage cards show count and phrases.
    - Public free-text topics are removed (`validate_public_query` and the public query settings).
-   - A public `/topics` page lists the catalog by area; signup links to it.
+   - A public `/catalog` page lists the catalog by area; signup and manage link to it. Built 2026-11-28.
 5. `[IMP]` **Topic requests.**
    - A `topic_requests` table (subscriber, text, status, reason, topic, timestamps) and the request box on the manage page, for confirmed readers only.
    - The owner alert, and the admin list, add and decline actions.

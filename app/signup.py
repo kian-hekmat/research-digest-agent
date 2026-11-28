@@ -12,18 +12,18 @@ from sqlalchemy import func
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from app import models
+from app import catalog, models
 from app.config import get_settings
 from app.models import gen_uuid
-from app.topic_query import validate_public_query
 
 MAX_TOPIC_ROWS = 5
 _TYPOGRAPHIC_APOSTROPHES = str.maketrans({"’": "'", "‘": "'"})
+NOT_IN_CATALOG = "Pick a topic from the list."
 
 
 @dataclass
 class SignupTopic:
-    query: str  # normalized phrase
+    topic_id: str  # a listed (catalog) topic
     max_papers: int
 
 
@@ -38,14 +38,12 @@ def parse_email(raw: str | None) -> str | None:
         return None
 
 
-def parse_topic(raw: str) -> str:
-    """The normalized public phrase, or ValueError with a message for people."""
-    try:
-        return validate_public_query(raw.translate(_TYPOGRAPHIC_APOSTROPHES))
-    except ValueError as exc:
-        if str(exc) == "empty query":
-            raise ValueError("Enter a topic phrase, like \"reward modeling\".") from None
-        raise
+def parse_topic(db: Session, raw: str) -> models.Topic:
+    """The listed topic a reader named, or ValueError with a message for people."""
+    topic = catalog.find_listed(db, raw.translate(_TYPOGRAPHIC_APOSTROPHES))
+    if topic is None:
+        raise ValueError(NOT_IN_CATALOG)
+    return topic
 
 
 def parse_papers(raw: str | None) -> tuple[int | None, str | None]:
@@ -64,9 +62,12 @@ def parse_papers(raw: str | None) -> tuple[int | None, str | None]:
     return n, None
 
 
-def parse_signup(form: Mapping[str, str]) -> tuple[str | None, list[SignupTopic], dict[str, str]]:
+def parse_signup(
+    db: Session, form: Mapping[str, str]
+) -> tuple[str | None, list[SignupTopic], dict[str, str]]:
     """(normalized email, topics, field errors) from the signup form: fields
-    `email`, `us_resident`, and `topic_i` / `papers_i` for i in 0..4."""
+    `email`, `us_resident`, and `topic_i` (a catalog topic's name) /
+    `papers_i` for i in 0..4."""
     errors: dict[str, str] = {}
     email = parse_email(form.get("email"))
     if email is None:
@@ -78,19 +79,19 @@ def parse_signup(form: Mapping[str, str]) -> tuple[str | None, list[SignupTopic]
         if not raw:
             continue
         try:
-            query = parse_topic(raw)
+            topic = parse_topic(db, raw)
         except ValueError as exc:
             errors[f"topic_{i}"] = str(exc)
             continue
-        if query in seen:
+        if topic.id in seen:
             errors[f"topic_{i}"] = "You already listed this topic."
             continue
-        seen.add(query)
+        seen.add(topic.id)
         papers, papers_error = parse_papers(form.get(f"papers_{i}"))
         if papers_error:
             errors[f"papers_{i}"] = papers_error
         else:
-            topics.append(SignupTopic(query, papers))
+            topics.append(SignupTopic(topic.id, papers))
     if not topics and not any(k.startswith("topic_") for k in errors):
         errors["topics"] = "Add at least one topic."
     if form.get("us_resident") not in ("on", "yes", "true", "1"):
@@ -113,17 +114,6 @@ def _upsert_subscriber(db: Session, email: str) -> models.Subscriber:
     return find_subscriber(db, email)
 
 
-def topic_for(db: Session, query: str) -> models.Topic:
-    """The topic for a normalized public phrase, created if new (safe under
-    concurrent signups, by the unique normalized_query)."""
-    db.execute(
-        insert(models.Topic)
-        .values(id=gen_uuid(), name=query, query=query, normalized_query=query)
-        .on_conflict_do_nothing(index_elements=["normalized_query"])
-    )
-    return db.query(models.Topic).filter(models.Topic.normalized_query == query).one()
-
-
 def is_active(sub: models.Subscriber) -> bool:
     return sub.confirmed_at is not None and sub.unsubscribed_at is None
 
@@ -144,7 +134,7 @@ def record_signup(
     db.flush()
     for t in topics:
         db.add(models.Subscription(
-            topic_id=topic_for(db, t.query).id, subscriber_id=sub.id,
+            topic_id=t.topic_id, subscriber_id=sub.id,
             max_papers=t.max_papers, active=True,
         ))
     sub.us_resident_attested_at = now
@@ -191,15 +181,13 @@ def add_topic(
     if len(sub.subscriptions) >= MAX_TOPIC_ROWS:
         return [], f"You can follow at most {MAX_TOPIC_ROWS} topics; remove one first."
     try:
-        query = parse_topic((raw_topic or "").strip())
+        topic = parse_topic(db, raw_topic or "")
     except ValueError as exc:
         return [], str(exc)
     papers, papers_error = parse_papers(raw_papers)
     if papers_error:
         return [], papers_error
-    topic = topic_for(db, query)
     if subscription_for(sub, topic.id) is not None:
-        db.rollback()
         return [], "You already follow this topic."
     new = models.Subscription(
         topic_id=topic.id, subscriber_id=sub.id, max_papers=papers, active=True, last_sent_at=now

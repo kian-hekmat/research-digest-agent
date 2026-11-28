@@ -10,6 +10,7 @@ from app.config import Settings
 from app.services.email import EmailLinks, EmailSender, PaperForEmail, TopicSection, render_digest_email
 from app.temporal import activities as temporal_activities
 from app.temporal.types import DigestEmailContent, GatherContentInput, TopicWindow
+from tests.conftest import listed_topic
 from tests.test_email import FakeSMTPClient
 from tests.test_send_pass import SLOT, _edition, _papers, _send
 from tests.test_temporal_workflows import FakeEmailSender, _reset_fakes, temporal_client  # noqa: F401
@@ -62,7 +63,7 @@ def test_sender_sets_headers_on_the_message():
 
 
 def _member(db, email="me@example.com", query="rlhf"):
-    _, sub = signup.record_signup(db, email, [signup.SignupTopic(query, 5)], NOW)
+    _, sub = signup.record_signup(db, email, [signup.SignupTopic(listed_topic(db, query).id, 5)], NOW)
     signup.confirm_subscriber(db, sub, NOW, NOW)
     db.refresh(sub)
     return sub
@@ -85,6 +86,7 @@ async def test_signup_to_digest_to_unsubscribe_exit(anon_client, fake_temporal_c
         return True
 
     monkeypatch.setattr("app.web.verify_turnstile", turnstile_ok)
+    listed_topic(db_session, "reward modeling")
     csrf = re.search(r'name="csrf" value="([^"]+)"', anon_client.get("/signup").text).group(1)
     resp = anon_client.post("/signup", data={
         "email": "reader@example.com", "topic_0": "reward modeling", "papers_0": "5",

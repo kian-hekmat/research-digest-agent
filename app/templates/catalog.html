@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}All topics{% endblock %}
+{% block content %}
+<h1>All topics</h1>
+<p class="lead">Pick up to five of these when you <a href="/signup">sign up</a>. Each topic matches any of its phrases
+in new arXiv papers; the count is roughly how many match each week.</p>
+{% for area, topics in catalog|groupby("area") %}
+<h2 class="section-title">{{ area }}</h2>
+<ul class="catalog-list">
+  {% for t in topics %}<li><strong>{{ t.name }}</strong> <span class="muted">{{ describe_topic(t) }}</span></li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="muted">No topics yet.</p>
+{% endfor %}
+{% endblock %}

@@ -7,10 +7,10 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Request
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 from starlette.concurrency import run_in_threadpool
 
-from app import account_emails, models, signup, tokens, web
+from app import account_emails, catalog, models, signup, tokens, web
 from app.config import get_settings
 from app.database import SessionLocal, get_db
 from app.ratelimit import allow, email_key, manage_link_ip_key, signup_ip_key
@@ -73,8 +73,14 @@ async def _after_manage_link(client, email: str, now: datetime) -> None:
 
 
 @router.get("/signup")
-def signup_page(request: Request):
-    return web.render(request, "signup.html", errors={}, form={})
+def signup_page(request: Request, db: Session = Depends(get_db)):
+    return web.render(request, "signup.html", errors={}, form={}, catalog=catalog.listed_topics(db))
+
+
+@router.get("/catalog")
+def catalog_page(request: Request, db: Session = Depends(get_db)):
+    """Every topic readers can pick, grouped by area."""
+    return web.render(request, "catalog.html", catalog=catalog.listed_topics(db))
 
 
 @router.post("/signup")
@@ -87,16 +93,16 @@ async def signup_submit(
     form = dict(await request.form())
     web.check_form(request, form.get("csrf"))
     ip = web.client_ip(request)
-    email, topics, errors = signup.parse_signup(form)
+    email, topics, errors = signup.parse_signup(db, form)
     if errors:
-        return web.render(request, "signup.html", 422, errors=errors, form=form)
+        return web.render(request, "signup.html", 422, errors=errors, form=form, catalog=catalog.listed_topics(db))
     now = _now()
     # Counted before Turnstile, so junk tokens can't be tried without limit.
     if not allow(db, signup_ip_key(ip), get_settings().signup_per_ip_per_hour, timedelta(hours=1), now):
         return web.render(request, "rate_limited.html", 429)
     if not await web.verify_turnstile(form.get("cf-turnstile-response"), ip):
         errors["turnstile"] = "Please complete the check below and try again."
-        return web.render(request, "signup.html", 422, errors=errors, form=form)
+        return web.render(request, "signup.html", 422, errors=errors, form=form, catalog=catalog.listed_topics(db))
     background.add_task(_after_signup, client, email, topics, now)
     return web.render(request, "check_inbox.html")
 
@@ -161,7 +167,10 @@ async def confirm_submit(request: Request, db: Session = Depends(get_db)):
 # ---------- manage page ----------
 def _manage_page(request: Request, sub, token: str, status: int = 200, notice: list[str] | None = None, error: str | None = None):
     rows = sorted(sub.subscriptions, key=lambda s: s.topic.name)
-    return web.render(request, "manage.html", status, token=token, subs=rows, notice=notice or [], error=error)
+    listed = catalog.listed_topics(object_session(sub))
+    return web.render(
+        request, "manage.html", status, token=token, subs=rows, notice=notice or [], error=error, catalog=listed
+    )
 
 
 async def _manage_form(request: Request, db: Session):
