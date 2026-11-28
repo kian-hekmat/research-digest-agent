@@ -548,6 +548,29 @@ class LlmUsage(Base):
     estimated = Column(Boolean, nullable=False, server_default="false", default=False)
 
 
+class TopicRequest(Base):
+    """A confirmed reader's request for a topic that isn't in the catalog
+    (docs/public-launch-plan.md, section 4). The owner adds it (`topic_id`
+    is then the catalog topic they were subscribed to) or declines it with a
+    `reason`; either way the reader is emailed."""
+
+    __tablename__ = "topic_requests"
+
+    id = Column(UUID(as_uuid=False), primary_key=True, default=gen_uuid)
+    subscriber_id = Column(
+        UUID(as_uuid=False), ForeignKey("subscribers.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    text = Column(String(200), nullable=False)
+    status = Column(String(16), nullable=False, server_default="open", default="open")  # open, added, declined
+    reason = Column(Text, nullable=True)
+    topic_id = Column(UUID(as_uuid=False), ForeignKey("topics.id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    resolved_at = Column(DateTime(timezone=True), nullable=True)
+
+    subscriber = relationship("Subscriber")
+    topic = relationship("Topic")
+
+
 class SentAlert(Base):
     """An operational alert that has been emailed, by key (e.g.
     "spend-80:2026-11"), so each one goes out at most once."""

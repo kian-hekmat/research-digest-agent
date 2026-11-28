@@ -262,3 +262,38 @@ def resubscribe(db: Session, sub: models.Subscriber, topic_id: str | None, now: 
     reasons = apply_waitlist(db, sub, list(sub.subscriptions), now)
     db.commit()
     return reasons, None
+
+
+def open_requests(db: Session, sub: models.Subscriber) -> list[models.TopicRequest]:
+    return (
+        db.query(models.TopicRequest)
+        .filter(models.TopicRequest.subscriber_id == sub.id, models.TopicRequest.status == "open")
+        .order_by(models.TopicRequest.created_at)
+        .all()
+    )
+
+
+def request_topic(
+    db: Session, sub: models.Subscriber, raw: str, now: datetime
+) -> tuple[models.TopicRequest | None, str | None]:
+    """(the stored request, error) for a reader asking for a topic that isn't
+    in the catalog. Confirmed readers only; commits."""
+    if not is_active(sub):
+        return None, "Confirm your subscription before requesting a topic."
+    text = " ".join((raw or "").split())
+    if len(text) < 2:
+        return None, "Enter the topic you'd like us to add."
+    if len(text) > 200:
+        return None, "Topic requests can be at most 200 characters."
+    if catalog.find_listed(db, text) is not None:
+        return None, "That topic is already in the list; add it above."
+    pending = open_requests(db, sub)
+    if any(r.text.lower() == text.lower() for r in pending):
+        return None, "You already asked for this topic."
+    limit = get_settings().topic_requests_open_max
+    if len(pending) >= limit:
+        return None, f"You can have at most {limit} open requests; we'll email you about each one."
+    req = models.TopicRequest(subscriber_id=sub.id, text=text, created_at=now)
+    db.add(req)
+    db.commit()
+    return req, None

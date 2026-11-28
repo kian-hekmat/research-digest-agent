@@ -198,6 +198,8 @@ class Settings(BaseSettings):
     # A topic goes into the catalog only above this many recent arXiv
     # matches a week (app.catalog.weekly_volume), unless the owner forces it.
     catalog_min_per_week: float = 5.0
+    # Open topic requests one reader may have at a time.
+    topic_requests_open_max: int = 3
 
     # --- ranking (app.services.ranking) ---
     # Author h-indices come from Semantic Scholar when a key is set (fresher

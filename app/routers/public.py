@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session, object_session
 from starlette.concurrency import run_in_threadpool
 
 from app import account_emails, catalog, models, signup, tokens, web
+from app.alerts import send_alert
 from app.config import get_settings
 from app.database import SessionLocal, get_db
 from app.ratelimit import allow, email_key, manage_link_ip_key, signup_ip_key
@@ -167,10 +168,23 @@ async def confirm_submit(request: Request, db: Session = Depends(get_db)):
 # ---------- manage page ----------
 def _manage_page(request: Request, sub, token: str, status: int = 200, notice: list[str] | None = None, error: str | None = None):
     rows = sorted(sub.subscriptions, key=lambda s: s.topic.name)
-    listed = catalog.listed_topics(object_session(sub))
+    db = object_session(sub)
     return web.render(
-        request, "manage.html", status, token=token, subs=rows, notice=notice or [], error=error, catalog=listed
+        request, "manage.html", status, token=token, subs=rows, notice=notice or [], error=error,
+        catalog=catalog.listed_topics(db), requests=signup.open_requests(db, sub),
     )
+
+
+def _alert_topic_request(request_id: str, text: str) -> None:
+    db = SessionLocal()
+    try:
+        send_alert(
+            db, f"topic-request:{request_id}", f"Topic request: {text}",
+            f"A reader asked for a topic that isn't in the catalog: {text!r}.\n\n"
+            "Add or decline it at /admin/topic-requests.",
+        )
+    finally:
+        db.close()
 
 
 async def _manage_form(request: Request, db: Session):
@@ -191,7 +205,9 @@ def manage_page(request: Request, token: str = "", db: Session = Depends(get_db)
 
 
 @router.post("/manage/{action}")
-async def manage_action(action: str, request: Request, db: Session = Depends(get_db)):
+async def manage_action(
+    action: str, request: Request, background: BackgroundTasks, db: Session = Depends(get_db)
+):
     try:
         form, sub = await _manage_form(request, db)
     except tokens.TokenError:
@@ -211,6 +227,12 @@ async def manage_action(action: str, request: Request, db: Session = Depends(get
         reasons, error = signup.add_topic(db, sub, form.get("topic", ""), form.get("papers"), now)
         db.refresh(sub)
         return _manage_page(request, sub, token, 422 if error else 200, reasons or (["Added."] if not error else []), error)
+    if action == "request":
+        req, error = signup.request_topic(db, sub, form.get("request", ""), now)
+        if error:
+            return _manage_page(request, sub, token, 422, error=error)
+        background.add_task(_alert_topic_request, req.id, req.text)
+        return _manage_page(request, sub, token, notice=[f"Thanks: we will email you once we have looked at \"{req.text}\"."])
     if action in ("pause", "resume"):
         reasons = signup.set_paused(db, sub, action == "pause", now)
         return _manage_page(request, sub, token, notice=reasons or [f"{action.capitalize()}d."])
