@@ -144,12 +144,12 @@ The commands are in `docs/deploy.md`.
 
 **Cost.** Ingest fetches only topics someone follows (`crud.list_active_topic_ids`). A rating costs about $0.0004, so 60 followed topics at 100 papers a week would be about $11 a month, inside the $50 budget.
 
-**Build order.** Each step is its own commit with tests first. Nothing is pushed until the owner says so.
+**Build order.** Each step is its own commit with tests first. Steps 1–6 and 8 were built and pushed on 2026-11-28 (`68d6f6b` through `ec6b888`).
 
-1. `[FIX]` **Age floor.**
+1. `[FIX]` **Age floor.** Done.
    - The first fetch asks for the last 14 days (`since = now − 14 d` when `last_checked_at` is NULL, in `activities.py`).
    - `crud.window_papers` drops papers with `published_at` more than 14 days before the window end.
-2. `[IMP]` **Catalog fields.** A migration adds to `topics`:
+2. `[IMP]` **Catalog fields.** Done. A migration adds to `topics`:
    - `listed` (bool), with names unique among listed topics;
    - `phrases` (text array);
    - `area`;
@@ -160,17 +160,17 @@ The commands are in `docs/deploy.md`.
    - A topic is measured **once**: when it's added, and again only if its phrases change. It stays listed until the owner unlists it, and its count isn't refreshed. Owner's call, 2026-11-28.
    - Rejected: a weekly recheck that updates counts, or one that also hides topics under the bar for 2 weeks running. Revisit if dead topics or stale counts show up.
    - The 14-day age floor means a quiet topic sends fewer papers, never old ones.
-4. `[IMP]` **Signup and manage use the catalog.**
+4. `[IMP]` **Signup and manage use the catalog.** Done.
    - Each topic row gets a datalist with count and phrases.
    - Only listed names are accepted.
    - Manage cards show count and phrases.
    - Public free-text topics are removed (`validate_public_query`, `max_query_length` and `public_query_pattern`; done 2026-11-28).
    - A public `/catalog` page lists the catalog by area; signup and manage link to it. Built 2026-11-28.
-5. `[IMP]` **Topic requests.**
+5. `[ADD]` **Topic requests.** Done.
    - A `topic_requests` table (subscriber, text, status, reason, topic, timestamps) and the request box on the manage page, for confirmed readers only.
    - The owner alert, and the admin list, add and decline actions.
    - Two new account emails through `SendAccountEmailWorkflow`.
-6. `[IMP]` **Seed catalog.** About 60 topics in a seed file, loaded through the endpoint. The dev database is seeded from the same file.
+6. `[ADD]` **Seed catalog.** Done: 69 topics across 10 areas in `scripts/catalog_seed.json`, each measured at ≥ 5 papers/week on 2026-11-28, loaded by `python -m app.load_catalog`. Busy topics (LLMs, agents, VLMs, RL, compression, cryptography, code generation) fill the 100-result fetch in a few days, so their counts are low estimates and ingest misses some of their papers on busy days.
 7. **Production cutover** (owner-approved, following CLAUDE.md's deploy steps):
    1. `scripts/backup.sh`;
    2. pause all three schedules and stop the worker;
@@ -179,7 +179,7 @@ The commands are in `docs/deploy.md`.
    5. load the seed;
    6. the owner signs up through the new flow (doubles as the smoke test below);
    7. unpause.
-8. **Docs.** CLAUDE.md (public pages, topics) and this plan.
+8. **Docs.** Done: CLAUDE.md (topics, public pages, age floor, email) and this plan.
 
 
 ### 5. Smoke test and invite

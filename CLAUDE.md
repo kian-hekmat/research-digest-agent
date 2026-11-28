@@ -10,7 +10,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 It's a small public service for 5–10 invited readers first.
 
-## Status (2026-11-17)
+## Status (2026-11-28)
 
 - **Live in production** on one Hetzner CX23 (Nürnberg, Ubuntu 24.04, `91.99.205.127`), deployed from `/opt/papersweekly` with `docker-compose.prod.yml`.
 - **The Mac stack is for development only.** Its worker is stopped and its three schedules are paused. Never unpause them or start that worker: two workers would both send.
@@ -22,9 +22,11 @@ It's a small public service for 5–10 invited readers first.
   - 3a: signup, confirm, manage, unsubscribe, hand-admitted waitlist.
   - Launch section 2: signup intro, stylesheet, real terms and privacy pages, `ARXIV_MAX_RESULTS=100`, the arXiv User-Agent.
   - Launch section 3: production host, HTTPS, the database moved from the Mac, nightly backups.
-- **Next:** launch section 4: a signup smoke test on the real site, then invites. After launch: a nicer frontend, and 2d Round 2 (the picks-first email).
+  - The digest email redesign (2026-11-27): a numbered best-first list per topic, submission dates, inline-styled HTML.
+  - Launch section 4, the topic catalog (2026-11-28): readers pick from a curated catalog, request what's missing, and never get papers older than 14 days.
+- **Next:** launch section 5: a signup smoke test on the real site, then invites. After launch: a nicer frontend, and 2d Round 2 (the picks-first email).
 - **Cut on 2026-11-16 (don't rebuild unasked):**
-  - from the plan: 3b (topic preview and suggestions) and 2e (load rehearsal);
+  - from the plan: 3b (topic preview and suggestions; replaced on 2026-11-28 by the catalog) and 2e (load rehearsal);
   - from the code, and still in git history: full text, LLM related-work notes, rating anchors, the "compare" overview style and the Ollama backends.
 - **Docs:**
   - `docs/public-launch-plan.md` (v3, lean): the launch checklist, what was cut or deferred and why, and the notes for the picks-first email (2d Round 2). Read it before starting new work. Per-phase plans were deleted on 2026-11-17; they're in git history.
@@ -36,10 +38,11 @@ It's a small public service for 5–10 invited readers first.
 **Local (development).** The venv's console scripts point at an old path, so always invoke tools as modules. The shell is macOS bash 3.2 (no `timeout`), and local Compose is the standalone `docker-compose` binary.
 
 ```bash
-venv/bin/python -m pytest -q                                  # full suite (~90 s, 596 tests); local Postgres must be up
+venv/bin/python -m pytest -q                                  # full suite (~2 min, 683 tests); local Postgres must be up
 venv/bin/python -m pytest tests/test_prep_pass.py::test_name -q   # one test
 docker-compose up -d db temporal mailpit api                  # dev stack; leave the worker stopped
 venv/bin/python -m evals.rag run --variant baseline --repeats 2 --summaries 0   # rating eval (costs OpenAI money)
+venv/bin/python -m app.load_catalog                           # load scripts/catalog_seed.json via /admin/catalog (needs the api running)
 ```
 
 **Production (the live service).**
@@ -56,6 +59,7 @@ $C exec -T temporal temporal schedule list
 $C exec -T db psql -U digest_user -d digest_db                # live DB
 $C logs -f api worker caddy
 scripts/backup.sh                                             # a dump now (cron runs it nightly at 03:15 UTC)
+$C exec -T api python -m app.load_catalog                     # add any seed topics not yet in the catalog (one arXiv request each)
 ```
 
 There is no linter or formatter configured. CI (`.github/workflows/ci.yml`) runs `pytest -v` against a pgvector Postgres.
@@ -76,7 +80,7 @@ There is no linter or formatter configured. CI (`.github/workflows/ci.yml`) runs
 
 | Pass | Schedule | Workflow | What it does |
 |---|---|---|---|
-| Ingest | `daily-topic-digests`, 21:30 daily | `RunAllTopicDigestsWorkflow` → `DigestWorkflow` per topic | fetch arXiv (up to 100 results) → ingest → embed → rate only |
+| Ingest | `daily-topic-digests`, 21:30 daily | `RunAllTopicDigestsWorkflow` → `DigestWorkflow` per followed topic | fetch arXiv (up to 100 results; a new topic's first fetch looks back only 14 days) → ingest → embed → rate only |
 | Send prep | `send-prep`, 01:00 Monday | `PrepEditionsWorkflow` → `PrepTopicEditionWorkflow` | re-rate unrated → h-index → rank → summarize the top K → overview → store an **edition** |
 | Send | `weekly-digest-emails`, 08:00 Monday | `SendDigestEmailsWorkflow` | per due subscriber, render the topic's edition, capped at their `max_papers` |
 
@@ -85,6 +89,13 @@ There is no linter or formatter configured. CI (`.github/workflows/ci.yml`) runs
 - K is the largest `max_papers` among the topic's active subscriptions (NULL counts as 10), and at least 5.
 - If the send finds no edition, it runs that topic's prep as a child workflow under `prep_workflow_id(topic, slot)`, so it's never run twice. If the scheduled prep is already running, it waits for it. Only a failed prep leaves a `fallback` edition without AI text.
 - Slots come from the scheduled fire time (`TemporalScheduledStartTime`), not the clock: `cadence.prep_slot` for prep, `cadence.latest_slot` for send. This is so a run caught up after the host was down keeps its slot.
+- **Age floor:** `crud.window_papers` drops papers submitted more than `max_paper_age_days` (14) before the window end, so a quiet topic sends fewer papers, never old ones.
+
+**Topics: the catalog** (`app/catalog.py`, docs/public-launch-plan.md section 4).
+- Readers pick only **listed** topics (`topics.listed`), by name, ignoring case. A catalog topic is a name, an `area` and `phrases`, OR'd into one `all:"..."` query by `app.topic_query.catalog_query`. Public free-text topics were removed on 2026-11-28.
+- `GET`, `POST` and `PATCH /admin/catalog` manage it. Adding a topic, or changing its phrases, measures it once from its 100 newest arXiv matches (`catalog.weekly_volume`) and refuses it under `catalog_min_per_week` (5 a week) unless `force=true`. Counts aren't refreshed after that (owner's call); a topic stays listed until it's unlisted with `PATCH`.
+- The seed list is `scripts/catalog_seed.json` (69 topics, 10 areas), loaded by `python -m app.load_catalog`, which skips topics already there.
+- **Requests:** a confirmed reader asks for a missing topic on the manage page (`/manage/request`, at most 3 open), and the owner gets an alert. `GET /admin/topic-requests`, then `POST /admin/topic-requests/{id}/add` with `{"topic_id"}` (add the topic to the catalog first; this subscribes the reader if they have room) or `/decline` with `{"reason", "suggest_topic_id"}`. Either way the reader gets a `topic_added` or `topic_declined` account email.
 
 **Temporal rules.**
 - `workflows.py` is orchestration only. All I/O is in `activities.py`.
@@ -100,7 +111,7 @@ There is no linter or formatter configured. CI (`.github/workflows/ci.yml`) runs
 - Owner alerts go through `app.alerts.send_alert`, deduped by a dated key in `sent_alerts`.
 
 **Public pages** (Phase 3a, `app/routers/public.py`). Plain server-rendered Jinja templates sharing one inline stylesheet and footer in `base.html`. A nicer frontend comes after launch.
-- **Routes:** `/signup` (`/` redirects there), `/confirm` (GET shows a button; POST confirms), `/manage`, `/manage/{action}`, `/unsubscribe` (RFC 8058 one-click POST, no CSRF), `/resubscribe`, `/manage-link`, `/terms` and `/privacy`. They're listed in `app.auth.PUBLIC_PATHS`.
+- **Routes:** `/signup` (`/` redirects there), `/confirm` (GET shows a button; POST confirms), `/manage`, `/manage/{action}`, `/unsubscribe` (RFC 8058 one-click POST, no CSRF), `/resubscribe`, `/manage-link`, `/catalog` (every listed topic by area), `/terms` and `/privacy`. They're listed in `app.auth.PUBLIC_PATHS`. Topic inputs on signup and manage offer the catalog as a native `<datalist>`.
 - **Signed links** (`app/tokens.py`) use `SECRET_KEY`, salted by purpose. The public routes return 503 while it's empty. Production has its own key, so links signed on the Mac don't work there.
 - **No leaking who's signed up:** work that depends on the address runs in a `BackgroundTask`.
 - **Rate limits** (`app/ratelimit.py`) are rows in `rate_limit_events` with HMAC'd keys, per client IP.
@@ -115,6 +126,7 @@ There is no linter or formatter configured. CI (`.github/workflows/ci.yml`) runs
 - The domain's SPF, DKIM and DMARC records are in Cloudflare DNS.
 - Replies to `digest@` aren't received; the privacy page gives the owner's email as the contact.
 - The Mac's `.env` still uses Gmail SMTP for development.
+- **Digests** (`app/services/email.py`): a "Papers Weekly" header dated by the edition's slot, then per topic the overview ("The week in brief") and a numbered best-first list with each paper's submission date and arXiv and PDF links. The HTML is one 600px column of tables with inline styles in the site's colors.
 
 **Ranking** (`app/services/ranking.py`, used through `app/services/email.py`): 0.6 × relevance + 0.3 × log h-index + 0.1 × novelty, plus up to 0.08 for venue. Missing signals take the batch median. Novelty anchors and every retrieval threshold are per embedding model, in `Settings.retrieval_calibration`. The worker refuses to start without a calibration row for the active model.
 
