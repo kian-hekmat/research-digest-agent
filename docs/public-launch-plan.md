@@ -156,7 +156,10 @@ The commands are in `docs/deploy.md`.
    - `per_week` and `per_week_checked_at`.
 
    The query is built from the phrases.
-3. `[IMP]` **`POST/GET/PATCH /admin/catalog`**, with the volume check. Ingest refreshes `per_week` for followed topics from the 100 newest it already fetches; `POST /admin/catalog/recheck` refreshes the rest.
+3. `[ADD]` **`POST/GET/PATCH /admin/catalog`**, with the volume check (built 2026-11-28).
+   - A topic is measured **once**: when it's added, and again only if its phrases change. It stays listed until the owner unlists it, and its count isn't refreshed. Owner's call, 2026-11-28.
+   - Rejected: a weekly recheck that updates counts, or one that also hides topics under the bar for 2 weeks running. Revisit if dead topics or stale counts show up.
+   - The 14-day age floor means a quiet topic sends fewer papers, never old ones.
 4. `[IMP]` **Signup and manage use the catalog.**
    - Each topic row gets a datalist with count and phrases.
    - Only listed names are accepted.
