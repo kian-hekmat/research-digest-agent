@@ -42,6 +42,17 @@ def test_static_stylesheet_and_script_are_served_without_a_token(anon_client):
     assert "prefers-color-scheme: dark" in css.text  # follows the OS theme
 
 
+def test_topic_autocomplete_is_capped_and_waits_for_two_characters(anon_client):
+    """The topic boxes get site.js's own dropdown in place of the browser's
+    <datalist> popup, which can't be placed, styled or capped. Checked in a
+    real browser on 2026-11-28; this guards the limits and the styles."""
+    js = anon_client.get("/static/site.js").text
+    css = anon_client.get("/static/site.css").text
+    assert "var MAX_SUGGESTIONS = 8;" in js and "var MIN_CHARS = 2;" in js
+    assert "input[list=\"catalog-topics\"]" in js and 'removeAttribute("list")' in js
+    assert ".suggest-list {" in css and "top: calc(100% + 4px)" in css
+
+
 @pytest.mark.parametrize("path", ["/signup", "/terms", "/privacy", "/confirm?token=bad"])
 def test_pages_link_the_stylesheet_script_and_fonts(anon_client, path):
     page = anon_client.get(path).text

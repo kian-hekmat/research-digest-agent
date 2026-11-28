@@ -155,3 +155,18 @@ button:hover { background: var(--ink-hover); border-color: var(--ink-hover); }
 .catalog-list { list-style: none; padding: 0; margin: 0 0 1.5rem; }
 .catalog-list li { padding: 0.45rem 0; border-bottom: 1px solid var(--line); }
 .catalog-list .muted { display: block; font-size: 0.9rem; }
+
+/* ---------- topic autocomplete (site.js) ---------- */
+.suggest { position: relative; flex: 1; min-width: 0; }
+.suggest-list {
+  position: absolute; z-index: 10; top: calc(100% + 4px); left: 0; right: 0;
+  margin: 0; padding: 0.3rem; list-style: none;
+  background: var(--card); border: 1px solid var(--line-strong); border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(31, 29, 26, 0.10);
+  max-height: 28rem; overflow-y: auto;
+}
+.suggest-list li { margin: 0; padding: 0.5rem 0.65rem; border-radius: 4px; cursor: pointer; }
+.suggest-list li[aria-selected="true"] { background: var(--ink-soft); }
+.suggest-name { display: block; font: 500 0.98rem/1.35 var(--serif); color: var(--fg); }
+.suggest-detail { display: block; font: 0.78rem/1.45 var(--sans); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.suggest-list .suggest-empty { font: 0.85rem/1.5 var(--sans); color: var(--muted); cursor: default; }

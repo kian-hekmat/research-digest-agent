@@ -10,6 +10,138 @@
     range.addEventListener("input", function () { out.textContent = range.value; });
   });
 
+  // Topic autocomplete: a styled list right under each topic box, in place of
+  // the browser's own <datalist> popup, which can't be placed, styled or
+  // capped. The topics come from that datalist, so without JS it still works.
+  var MAX_SUGGESTIONS = 8;
+  var MIN_CHARS = 2;
+  var source = document.getElementById("catalog-topics");
+  var catalog = source ? Array.prototype.map.call(source.options, function (o) {
+    var detail = o.getAttribute("label") || "";
+    return { name: o.value, detail: detail, name_lc: o.value.toLowerCase(), detail_lc: detail.toLowerCase() };
+  }) : [];
+  var suggestCount = 0;
+
+  // Best first: names starting with the text, then a word in the name
+  // starting with it, then (from 3 characters, so "le" doesn't match
+  // "holes") anywhere in the name, then a matching phrase.
+  function suggestions(text) {
+    var q = text.trim().toLowerCase();
+    if (q.length < MIN_CHARS) return [];
+    var loose = q.length >= 3;
+    var tiers = [[], [], [], []];
+    catalog.forEach(function (t) {
+      if (t.name_lc.indexOf(q) === 0) tiers[0].push(t);
+      else if (t.name_lc.indexOf(" " + q) !== -1) tiers[1].push(t);
+      else if (loose && t.name_lc.indexOf(q) !== -1) tiers[2].push(t);
+      else if (loose && t.detail_lc.indexOf(q) !== -1) tiers[3].push(t);
+    });
+    return tiers[0].concat(tiers[1], tiers[2], tiers[3]).slice(0, MAX_SUGGESTIONS);
+  }
+
+  function attachSuggest(input) {
+    var id = "suggest-" + (++suggestCount);
+    var wrap = document.createElement("div");
+    var list = document.createElement("ul");
+    var items = [];
+    var active = -1;
+    wrap.className = "suggest";
+    list.className = "suggest-list";
+    list.id = id;
+    list.setAttribute("role", "listbox");
+    list.hidden = true;
+    input.parentNode.insertBefore(wrap, input);
+    wrap.appendChild(input);
+    wrap.appendChild(list);
+    input.removeAttribute("list");
+    input.setAttribute("role", "combobox");
+    input.setAttribute("aria-autocomplete", "list");
+    input.setAttribute("aria-controls", id);
+    input.setAttribute("aria-expanded", "false");
+
+    function close() {
+      list.hidden = true;
+      input.setAttribute("aria-expanded", "false");
+      input.removeAttribute("aria-activedescendant");
+      active = -1;
+    }
+
+    function highlight(i) {
+      active = i;
+      items.forEach(function (li, j) { li.setAttribute("aria-selected", j === i ? "true" : "false"); });
+      if (i < 0) { input.removeAttribute("aria-activedescendant"); return; }
+      input.setAttribute("aria-activedescendant", items[i].id);
+      items[i].scrollIntoView({ block: "nearest" });
+    }
+
+    function pick(topic) {
+      input.value = topic.name;
+      close();
+    }
+
+    function render() {
+      var found = suggestions(input.value);
+      list.textContent = "";
+      items = found.map(function (topic, i) {
+        var li = document.createElement("li");
+        var name = document.createElement("span");
+        var detail = document.createElement("span");
+        li.id = id + "-" + i;
+        li.setAttribute("role", "option");
+        name.className = "suggest-name";
+        name.textContent = topic.name;
+        detail.className = "suggest-detail";
+        detail.textContent = topic.detail;
+        li.appendChild(name);
+        li.appendChild(detail);
+        // mousedown, not click: it fires before the input's blur closes the list.
+        li.addEventListener("mousedown", function (e) { e.preventDefault(); pick(topic); });
+        li.addEventListener("mousemove", function () { highlight(i); });
+        list.appendChild(li);
+        return li;
+      });
+      if (input.value.trim().length < MIN_CHARS) { close(); return; }
+      if (!items.length) {
+        var empty = document.createElement("li");
+        empty.className = "suggest-empty";
+        empty.textContent = "No topic matches that. ";
+        var all = document.createElement("a");
+        all.href = "/catalog";
+        all.textContent = "See all topics";
+        empty.appendChild(all);
+        list.appendChild(empty);
+      }
+      list.hidden = false;
+      input.setAttribute("aria-expanded", "true");
+      highlight(items.length ? 0 : -1);
+    }
+
+    input.addEventListener("input", render);
+    input.addEventListener("focus", function () { if (input.value.trim()) render(); });
+    input.addEventListener("blur", close);
+    input.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        if (list.hidden) { render(); return; }
+        if (items.length) highlight((active + 1) % items.length);
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        if (items.length) highlight((active - 1 + items.length) % items.length);
+      } else if (e.key === "Enter" && !list.hidden && active >= 0) {
+        // Pick the highlighted topic; a second Enter submits the form.
+        e.preventDefault();
+        items[active].dispatchEvent(new MouseEvent("mousedown", { cancelable: true }));
+      } else if (e.key === "Escape" && !list.hidden) {
+        e.preventDefault();
+        close();
+      }
+    });
+  }
+
+  if (catalog.length) {
+    document.querySelectorAll('input[list="catalog-topics"]').forEach(attachSuggest);
+  }
+
   // Signup topic rows: show the first row and any filled or failed one, and
   // reveal more with "Add another topic".
   var list = document.querySelector("[data-topic-list]");
