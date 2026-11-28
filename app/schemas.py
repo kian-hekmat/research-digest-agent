@@ -87,6 +87,26 @@ class CatalogTopicOut(BaseModel):
     last_checked_at: Optional[datetime] = None
 
 
+class TopicRequestOut(BaseModel):
+    id: str
+    subscriber_email: str
+    text: str
+    status: str
+    reason: Optional[str] = None
+    topic_id: Optional[str] = None
+    created_at: datetime
+    resolved_at: Optional[datetime] = None
+
+
+class TopicRequestAdd(BaseModel):
+    topic_id: str = Field(..., description="The listed catalog topic that covers the request")
+
+
+class TopicRequestDecline(BaseModel):
+    reason: str = Field(..., min_length=1, max_length=500, description="Emailed to the reader")
+    suggest_topic_id: Optional[str] = Field(None, description="A listed topic to suggest instead")
+
+
 # ---------- Paper ----------
 class PaperOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)

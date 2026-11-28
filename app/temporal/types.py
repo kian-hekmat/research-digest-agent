@@ -265,9 +265,11 @@ class MarkSentInput:
 
 @dataclass
 class AccountEmailInput:
-    """A confirmation or manage-link email. `kind` is "confirm"
-    or "manage"; `url` is the signed link it carries."""
+    """An account email. `kind` is "confirm", "manage", "topic_added" or
+    "topic_declined"; `url` is the signed link it carries, and `detail` the
+    topic-request emails' own sentence (empty for the others)."""
 
     kind: str
     to: str
     url: str
+    detail: str = ""

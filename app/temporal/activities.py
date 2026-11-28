@@ -685,7 +685,7 @@ def store_edition(input: StoreEditionInput) -> str:
 def send_account_email(input: AccountEmailInput) -> None:
     from app.account_emails import render_account_email
 
-    EmailSender().send(input.to, render_account_email(input.kind, input.url))
+    EmailSender().send(input.to, render_account_email(input.kind, input.url, input.detail))
 
 
 @activity.defn

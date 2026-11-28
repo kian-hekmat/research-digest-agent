@@ -1,6 +1,6 @@
-"""Account emails for the public pages: the confirmation link
-and the manage link. Sent by SendAccountEmailWorkflow so a failed SMTP send
-retries; started from the API's background task."""
+"""Account emails: the confirmation link, the manage link, and the replies
+to a topic request (added or declined). Sent by SendAccountEmailWorkflow so a
+failed SMTP send retries; started from the API."""
 from __future__ import annotations
 
 from datetime import datetime
@@ -25,11 +25,23 @@ _COPY = {
         "or delete your data:",
         "Keep it private: anyone with this link can change your subscription.",
     ),
+    # `{detail}` is the request's own sentence, written by the admin route.
+    "topic_added": (
+        "Your requested topic is live",
+        "{detail} Manage your topics here:",
+        "Keep this link private: anyone with it can change your subscription.",
+    ),
+    "topic_declined": (
+        "About the topic you requested",
+        "{detail} You can pick from the topics we have on your manage page:",
+        "Keep this link private: anyone with it can change your subscription.",
+    ),
 }
 
 
-def render_account_email(kind: str, url: str) -> DigestEmailContent:
+def render_account_email(kind: str, url: str, detail: str = "") -> DigestEmailContent:
     subject, lead, tail = _COPY[kind]
+    lead = lead.format(detail=detail)
     text = f"{lead}\n\n{url}\n\n{tail}\n"
     html = (
         f"<p>{escape(lead)}</p>"
@@ -40,16 +52,18 @@ def render_account_email(kind: str, url: str) -> DigestEmailContent:
 
 
 async def start_account_email(
-    client, kind: str, subscriber_id: str, to: str, url: str, now: datetime
+    client, kind: str, subscriber_id: str, to: str, url: str, now: datetime, detail: str = ""
 ) -> None:
     """Start the send. The id is bucketed to 10 minutes so a double-submitted
-    form sends once. The workflow is named, not imported, to keep this module
-    clear of app.temporal.workflows (which imports the activities)."""
+    form sends once; topic-request emails pass "<subscriber>-<request>" as
+    `subscriber_id`, so two requests answered together both send. The
+    workflow is named, not imported, to keep this module clear of
+    app.temporal.workflows (which imports the activities)."""
     bucket = f"{now:%Y%m%dT%H}{now.minute // 10}"
     try:
         await client.start_workflow(
             "SendAccountEmailWorkflow",
-            AccountEmailInput(kind=kind, to=to, url=url),
+            AccountEmailInput(kind=kind, to=to, url=url, detail=detail),
             id=f"account-{kind}-{subscriber_id}-{bucket}",
             task_queue=get_settings().temporal_task_queue,
             # The default (allow duplicate) would start a second send once
