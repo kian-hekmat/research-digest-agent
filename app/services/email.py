@@ -7,12 +7,13 @@ injection pattern as `Summarizer(http_client=...)`). `build_topic_section` and
 `render_digest_email` are pure functions, independently testable without a
 DB, SMTP, or Temporal.
 
-Papers are dated and grouped by their own arXiv submission date, never by
-when the digest run that found them happened: an email covers several daily
-runs, most of which find nothing, and one run can find papers from many
-different days. Grouping by run date is what produced an email with the same
-date header four times over (four runs that day, three of them empty) and 25
-papers all filed under the day they were fetched rather than submitted.
+Each topic's papers are one numbered list, best first, and each paper is
+dated by its own arXiv submission date, never by when the digest run that
+found it happened (an email covers several daily runs, and one run can find
+papers from many different days).
+
+The HTML is a single 600px column of tables with inline styles, the layout
+email clients render most consistently, in the public site's colors.
 """
 from __future__ import annotations
 
@@ -25,7 +26,6 @@ from datetime import date, datetime, timezone
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from html import escape
-from itertools import groupby
 
 from app.config import get_settings
 from app.services.ranking import score_papers
@@ -63,9 +63,9 @@ class DigestForEmail:
 
 @dataclass
 class TopicSection:
-    """One topic's part of an email: the papers to show (already capped, newest
-    day first and highest-ranked first within a day), overviews of the digest runs they came from, and how many papers
-    the cap left out."""
+    """One topic's part of an email: the papers to show (already capped,
+    best first), overviews of the digest runs they came from, and how many
+    papers the cap left out."""
 
     topic_name: str
     papers: list[PaperForEmail]
@@ -100,10 +100,9 @@ def build_topic_section(
     papers at all (empty runs contribute nothing - not even a heading).
 
     Papers are de-duplicated by arxiv_id and cut to the `max_papers`
-    highest-scoring (see app.services.ranking; ties go to the newest). The
-    kept papers are then laid out by submission day, newest day first, best
-    first within a day. A paper with no submission date falls back to its
-    digest's run time, so it still sorts and groups somewhere sensible.
+    highest-scoring (see app.services.ranking; ties go to the newest), best
+    first. A paper with no submission date falls back to its digest's run
+    time, so it still shows a date.
     `novelty` is the embedding model's (repeat, unrelated) anchors; None
     means the active model's (Settings.calibration). `order` (arXiv ids,
     best first - an edition's stored ranking) replaces the scoring; papers
@@ -112,10 +111,8 @@ def build_topic_section(
     picked = _pick(digests)
     if not picked:
         return None
-    ranked, score_of = _rank(picked, novelty, order)
+    ranked, _ = _rank(picked, novelty, order)
     kept = ranked[:max_papers] if max_papers else ranked
-    # Stable sort: within a day, equal scores keep their newest-first order.
-    kept.sort(key=lambda pd: (_day(pd[0]), score_of[pd[0].arxiv_id]), reverse=True)
 
     # Overviews only from runs that contributed a shown paper, in run order -
     # an overview describing only capped-out papers would be confusing.
@@ -213,29 +210,67 @@ def _plural(n: int, word: str) -> str:
     return f"{n} {word}{'' if n == 1 else 's'}"
 
 
-def _day(paper: PaperForEmail) -> date:
-    return paper.published_at.astimezone(timezone.utc).date()
-
-
 def _format_day(d: date) -> str:
     # Not strftime("%-d"): that flag is glibc/BSD-only.
     return f"{d:%B} {d.day}, {d.year}"
 
 
+def _submitted(paper: PaperForEmail) -> str:
+    return f"Submitted {_format_day(paper.published_at.astimezone(timezone.utc).date())}"
+
+
+# The public site's palette (app/static/site.css), inlined: email clients
+# drop most <style> blocks.
+_BG, _CARD, _FG, _MUTED, _LINE, _INK, _INK_SOFT = (
+    "#faf7f0", "#fffdf8", "#1f1d1a", "#6b665c", "#e3ddd0", "#1f3a6b", "#eef1f7",
+)
+_SERIF = "Georgia, 'Times New Roman', serif"
+_SANS = "-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif"
+_SMALL = f"font-family:{_SANS};font-size:12px;line-height:1.5;color:{_MUTED};"
+
+
+def _a(url: str, text: str, style: str = "") -> str:
+    return f'<a href="{escape(url, quote=True)}" style="color:{_INK};{style}">{escape(text)}</a>'
+
+
 def render_digest_email(
-    sections: list[TopicSection], *, summaries_enabled: bool = True, links: EmailLinks | None = None
+    sections: list[TopicSection],
+    *,
+    summaries_enabled: bool = True,
+    links: EmailLinks | None = None,
+    issue_date: date | None = None,
 ) -> DigestEmailContent:
     """Render one email covering every section (one per subscribed topic).
-    Callers drop empty sections before calling - see `build_topic_section`."""
+    Callers drop empty sections before calling - see `build_topic_section`.
+    `issue_date` is the send slot's day, for the "Week of ..." header line."""
     total_papers = sum(len(s.papers) for s in sections)
     names = [s.topic_name for s in sections]
     if len(sections) == 1:
         subject = f"{names[0]}: {_plural(total_papers, 'new paper')}"
     else:
-        subject = f"Research digest: {_plural(total_papers, 'new paper')} ({', '.join(names)})"
+        subject = f"Papers Weekly: {_plural(total_papers, 'new paper')} ({', '.join(names)})"
 
-    text_lines = [f"Your research digest: {', '.join(names)}", ""]
-    html_parts = [f"<h1>Your research digest: {escape(', '.join(names))}</h1>"]
+    counts = _plural(total_papers, "paper")
+    if len(sections) > 1:
+        counts += f" across {_plural(len(sections), 'topic')}"
+    byline = f"Week of {_format_day(issue_date)} · {counts}" if issue_date else counts
+    contents = " · ".join(f"{s.topic_name} ({len(s.papers)})" for s in sections) if len(sections) > 1 else None
+
+    text_lines = ["Papers Weekly", byline]
+    html_parts = [
+        f'<body style="margin:0;padding:0;background:{_BG};">',
+        f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:{_BG};">'
+        '<tr><td align="center" style="padding:24px 12px;">',
+        f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;'
+        f'background:{_CARD};border:1px solid {_LINE};border-radius:8px;">',
+        f'<tr><td style="padding:28px 32px 8px;font-family:{_SERIF};color:{_FG};">',
+        '<div style="font-size:22px;letter-spacing:-0.01em;">Papers Weekly</div>',
+        f'<div style="{_SMALL}font-size:13px;margin-top:4px;">{escape(byline)}</div>',
+    ]
+    if contents:
+        text_lines.append(contents)
+        html_parts.append(f'<div style="{_SMALL}font-size:13px;">{escape(contents)}</div>')
+    text_lines.append("")
 
     if not summaries_enabled:
         note = (
@@ -243,89 +278,91 @@ def render_digest_email(
             "set SUMMARY_BACKEND=openai to enable them."
         )
         text_lines += [note, ""]
-        html_parts.append(f"<p><em>{escape(note)}</em></p>")
+        html_parts.append(f'<p style="{_SMALL}"><em>{escape(note)}</em></p>')
+    html_parts.append("</td></tr>")
 
     for section in sections:
         heading = f"{section.topic_name} - {_plural(len(section.papers), 'new paper')}"
         text_lines += ["=" * len(heading), heading, "=" * len(heading), ""]
-        html_parts.append(f"<h2>{escape(heading)}</h2>")
+        html_parts.append(
+            f'<tr><td style="padding:24px 32px 8px;font-family:{_SERIF};color:{_FG};border-top:1px solid {_LINE};">'
+            f'<h2 style="margin:0 0 12px;font-size:20px;font-weight:600;">{escape(section.topic_name)}</h2>'
+        )
 
         for overview in section.overviews:
-            text_lines += [overview, ""]
-            html_parts.append(f"<p><em>{escape(overview)}</em></p>")
+            text_lines += [f"The week in brief: {overview}", ""]
+            html_parts.append(
+                f'<div style="background:{_INK_SOFT};border-left:3px solid {_INK};padding:12px 14px;'
+                'margin:0 0 18px;font-size:15px;line-height:1.55;">'
+                f'<div style="{_SMALL}font-size:11px;letter-spacing:0.06em;text-transform:uppercase;'
+                f'margin-bottom:4px;">The week in brief</div>{escape(overview)}</div>'
+            )
 
-        # Papers arrive newest day first, so groupby yields each day exactly once.
-        for day, papers in groupby(section.papers, key=_day):
-            label = _format_day(day)
-            text_lines += [label, "-" * len(label)]
-            html_parts.append(f"<h3>{escape(label)}</h3>")
-            for paper in papers:
-                url = f"https://arxiv.org/abs/{paper.arxiv_id}"
-                text_lines.append(f"* {paper.title}")
-                if paper.summary:
-                    text_lines.append(f"  {paper.summary}")
-                if paper.similar:
-                    sim_id, sim_title = paper.similar[0]
-                    text_lines.append(
-                        f"  Similar earlier paper: {sim_title} https://arxiv.org/abs/{sim_id}"
-                    )
-                text_lines.append(f"  {url}")
-                for dup in paper.see_also:
-                    text_lines.append(f"  Also (near-duplicate): {dup.title} https://arxiv.org/abs/{dup.arxiv_id}")
-                text_lines.append("")
+        for n, paper in enumerate(section.papers, 1):
+            url = f"https://arxiv.org/abs/{paper.arxiv_id}"
+            text_lines += [f"{n}. {paper.title}", f"   {_submitted(paper)} · {url}"]
+            if paper.summary:
+                text_lines.append(f"   {paper.summary}")
+            if paper.similar:
+                sim_id, sim_title = paper.similar[0]
+                text_lines.append(f"   Similar earlier paper: {sim_title} https://arxiv.org/abs/{sim_id}")
+            for dup in paper.see_also:
+                text_lines.append(f"   Also (near-duplicate): {dup.title} https://arxiv.org/abs/{dup.arxiv_id}")
+            text_lines.append("")
 
-                html_parts.append(f"<p><strong>{escape(paper.title)}</strong>")
-                if paper.summary:
-                    html_parts.append(f"<br>{escape(paper.summary)}")
-                if paper.similar:
-                    sim_id, sim_title = paper.similar[0]
-                    sim_url = f"https://arxiv.org/abs/{sim_id}"
-                    html_parts.append(
-                        f'<br><em>Similar earlier paper:</em> <a href="{escape(sim_url, quote=True)}">'
-                        f"{escape(sim_title)}</a>"
-                    )
+            html_parts.append(
+                '<div style="margin:0 0 20px;">'
+                f'<div style="font-size:17px;line-height:1.35;font-weight:600;">{n}. '
+                f'{_a(url, paper.title, "text-decoration:none;")}</div>'
+                f'<div style="{_SMALL}margin:4px 0 6px;">{_submitted(paper)} · arXiv:{escape(paper.arxiv_id)} · '
+                f'{_a(f"https://arxiv.org/pdf/{paper.arxiv_id}", "PDF", f"color:{_MUTED};")}</div>'
+            )
+            if paper.summary:
+                html_parts.append(f'<div style="font-size:15px;line-height:1.55;">{escape(paper.summary)}</div>')
+            if paper.similar:
+                sim_id, sim_title = paper.similar[0]
                 html_parts.append(
-                    f'<br><a href="{escape(url, quote=True)}">'
-                    f"arxiv.org/abs/{escape(paper.arxiv_id)}</a>"
+                    f'<div style="{_SMALL}margin-top:6px;">Similar earlier paper: '
+                    f"{_a(f'https://arxiv.org/abs/{sim_id}', sim_title)}</div>"
                 )
-                for dup in paper.see_also:
-                    dup_url = f"https://arxiv.org/abs/{dup.arxiv_id}"
-                    html_parts.append(
-                        f'<br>Also (near-duplicate): <a href="{escape(dup_url, quote=True)}">'
-                        f"{escape(dup.title)}</a>"
-                    )
-                html_parts.append("</p>")
+            for dup in paper.see_also:
+                html_parts.append(
+                    f'<div style="{_SMALL}margin-top:6px;">Also (near-duplicate): '
+                    f"{_a(f'https://arxiv.org/abs/{dup.arxiv_id}', dup.title)}</div>"
+                )
+            html_parts.append("</div>")
 
+        notes_html = []
         if section.omitted:
             more = (
-                f"+ {_plural(section.omitted, 'more ' + section.topic_name + ' paper')} "
-                f"not shown (showing the top {len(section.papers)})."
+                f"{_plural(section.omitted, 'more ' + section.topic_name + ' paper')} matched; "
+                f"showing your top {len(section.papers)}."
             )
             text_lines += [more, ""]
-            html_parts.append(f"<p><em>{escape(more)}</em></p>")
-
+            notes_html.append(escape(more))
         unsubscribe = links.topic_unsubscribe_urls.get(section.topic_id or "") if links else None
         if unsubscribe:
             text_lines += [f"Unsubscribe from {section.topic_name}: {unsubscribe}", ""]
-            html_parts.append(
-                f'<p><a href="{escape(unsubscribe, quote=True)}">Unsubscribe from '
-                f"{escape(section.topic_name)}</a></p>"
-            )
+            notes_html.append(_a(unsubscribe, f"Unsubscribe from {section.topic_name}", f"color:{_MUTED};"))
+        if notes_html:
+            html_parts.append(f'<div style="{_SMALL}margin:0 0 16px;">{" ".join(notes_html)}</div>')
+        html_parts.append("</td></tr>")
 
     headers: dict[str, str] = {}
     if links:
         text_lines += ["--", f"Manage your topics: {links.manage_url}",
-                       f"Unsubscribe from everything: {links.unsubscribe_all_url}", _ARXIV_THANKS, _AI_NOTE]
+                       f"Unsubscribe from everything: {links.unsubscribe_all_url}", _AI_NOTE, _ARXIV_THANKS]
         html_parts.append(
-            "<hr><p>"
-            f'<a href="{escape(links.manage_url, quote=True)}">Manage your topics</a> · '
-            f'<a href="{escape(links.unsubscribe_all_url, quote=True)}">Unsubscribe from everything</a>'
-            f"</p><p><small>{escape(_ARXIV_THANKS)} {escape(_AI_NOTE)}</small></p>"
+            f'<tr><td style="padding:20px 32px 28px;{_SMALL}border-top:1px solid {_LINE};">'
+            f'{_a(links.manage_url, "Manage your topics")} · '
+            f'{_a(links.unsubscribe_all_url, "Unsubscribe from everything")}'
+            f'<p style="margin:10px 0 0;">{escape(_AI_NOTE)} {escape(_ARXIV_THANKS)}</p></td></tr>'
         )
         headers = {
             "List-Unsubscribe": f"<{links.unsubscribe_all_url}>",
             "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
         }
+    html_parts.append("</table></td></tr></table></body>")
 
     return DigestEmailContent(
         subject=subject,

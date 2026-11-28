@@ -665,6 +665,13 @@ def _make_completed_digest(db_session, topic, *, generated_at, papers=(), publis
     return digest
 
 
+def _days_before_slot(days: int) -> datetime:
+    """A watermark `days` before the latest slot (what `_run_send_emails`
+    sends at by default). Counting back from now instead only lands before
+    that slot early in the week, so those tests failed Thursday to Sunday."""
+    return latest_slot(datetime.now(timezone.utc)) - timedelta(days=days)
+
+
 async def _run_send_emails(client, run_id: str, slot=None) -> int:
     """The send at `slot` (default: the latest slot by the real clock - the
     time-skipping server's own clock can jump far ahead between workflows)."""
@@ -793,7 +800,7 @@ async def test_send_digest_emails_combines_a_recipients_topics_into_one_capped_e
     """The real setup: one address subscribed to RLHF (max 10), PINNs (max 5)
     and numerical analysis (max 5) gets ONE email with a section per topic,
     each cut to its own cap, and every contributing watermark advances."""
-    last_sent = datetime.now(timezone.utc) - timedelta(days=4)
+    last_sent = _days_before_slot(4)
     topics_and_caps = [("RLHF", 10, 14), ("PINNs", 5, 7), ("Numerical Analysis", 5, 30)]
     subs = []
     for name, cap, available in topics_and_caps:
@@ -814,15 +821,15 @@ async def test_send_digest_emails_combines_a_recipients_topics_into_one_capped_e
     assert count == 1
     [(to, content)] = FakeEmailSender.sent
     assert to == "me@example.com"
-    assert content.subject == "Research digest: 20 new papers (RLHF, PINNs, Numerical Analysis)"
+    assert content.subject == "Papers Weekly: 20 new papers (RLHF, PINNs, Numerical Analysis)"
     text = content.text_body
     assert text.index("RLHF - 10 new papers") < text.index("PINNs - 5 new papers")
     assert text.index("PINNs - 5 new papers") < text.index("Numerical Analysis - 5 new papers")
     assert text.count("https://arxiv.org/abs/") == 20
     # Newest kept, oldest cut: paper 0 is the newest of each topic.
     assert "RLHF paper 0\n" in text and "RLHF paper 13\n" not in text
-    assert "+ 4 more RLHF papers not shown" in text
-    assert "+ 25 more Numerical Analysis papers not shown" in text
+    assert "4 more RLHF papers matched; showing your top 10." in text
+    assert "25 more Numerical Analysis papers matched; showing your top 5." in text
 
     db_session.expire_all()
     for sub in subs:
@@ -832,7 +839,7 @@ async def test_send_digest_emails_combines_a_recipients_topics_into_one_capped_e
 async def test_send_digest_emails_leaves_out_a_topic_with_nothing_new(
     db_session, temporal_client
 ):
-    last_sent = datetime.now(timezone.utc) - timedelta(days=4)
+    last_sent = _days_before_slot(4)
     rlhf = _make_topic(db_session, name="RLHF", query="rlhf")
     quiet = _make_topic(db_session, name="PINNs", query="pinns")
     rlhf_sub = _make_subscription(
@@ -862,8 +869,8 @@ async def test_send_digest_emails_stamps_email_dates_from_paper_submission(
     db_session, temporal_client
 ):
     """End-to-end version of the date regression: several same-day runs, one
-    with papers submitted the day before - the email heading is the
-    submission day, once."""
+    with papers submitted the day before - every paper is dated by its
+    submission day, never the run's."""
     last_sent = datetime(2026, 9, 14, 19, 11, tzinfo=timezone.utc)
     topic = _make_topic(db_session)
     _make_subscription(db_session, topic, "me@example.com", last_sent_at=last_sent)
@@ -881,7 +888,7 @@ async def test_send_digest_emails_stamps_email_dates_from_paper_submission(
     await _run_send_emails(temporal_client, "send-dates")
 
     [(_, content)] = FakeEmailSender.sent
-    assert content.text_body.count("September 15, 2026") == 1
+    assert content.text_body.count("Submitted September 15, 2026") == 3
     assert "September 16" not in content.text_body
 
 
@@ -894,7 +901,7 @@ async def test_digest_still_running_during_a_send_goes_out_with_the_next_one(
     emailed. (The two Oct 2 digests stuck pending across the reboot were
     exactly this shape.) It must land in the next email instead."""
     topic = _make_topic(db_session)
-    sent_before = datetime.now(timezone.utc) - timedelta(days=4)
+    sent_before = _days_before_slot(4)
     sub = _make_subscription(
         db_session, topic, "me@example.com", cadence="twice_weekly", last_sent_at=sent_before
     )
@@ -1180,7 +1187,7 @@ async def test_prep_ranks_the_cap_by_relevance_and_author_h_index(
     db_session, temporal_client, monkeypatch
 ):
     """h-index is looked up at prep, and the send keeps the edition's order."""
-    last_sent = datetime.now(timezone.utc) - timedelta(days=4)
+    last_sent = _days_before_slot(4)
     topic = _make_topic(db_session)
     _make_subscription(
         db_session, topic, "me@example.com", cadence="twice_weekly",
@@ -1207,7 +1214,7 @@ async def test_prep_ranks_the_cap_by_relevance_and_author_h_index(
     [(_, content)] = FakeEmailSender.sent
     assert "Strong Group" in content.text_body and "Oldest Central" in content.text_body
     assert "Newest Tangential" not in content.text_body
-    assert "+ 1 more RLHF paper not shown (showing the top 2)." in content.text_body
+    assert "1 more RLHF paper matched; showing your top 2." in content.text_body
     assert sorted(looked_up) == ["Newest Tangential", "Oldest Central", "Strong Group"]
     db_session.expire_all()
     assert db_session.query(models.Paper).filter_by(title="Strong Group").one().max_author_h_index == 60
@@ -1217,7 +1224,7 @@ async def test_prep_ranks_the_cap_by_relevance_and_author_h_index(
 async def test_prep_still_writes_the_edition_when_semantic_scholar_is_down(
     db_session, temporal_client, monkeypatch
 ):
-    last_sent = datetime.now(timezone.utc) - timedelta(days=4)
+    last_sent = _days_before_slot(4)
     topic = _make_topic(db_session)
     _make_subscription(db_session, topic, "me@example.com", cadence="twice_weekly", last_sent_at=last_sent)
     _make_completed_digest(

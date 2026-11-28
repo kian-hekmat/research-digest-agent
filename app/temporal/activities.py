@@ -20,6 +20,7 @@ from temporalio.exceptions import ApplicationError
 
 from app import crud, models
 from app.alerts import send_alert
+from app.cadence import SEND_TIME_ZONE
 from app.config import get_settings
 from app.database import SessionLocal
 from app.services.arxiv import search_arxiv
@@ -426,6 +427,7 @@ def gather_digest_content(input: GatherContentInput) -> GatheredContent | None:
         sections: list[TopicSection] = []
         included: list[str] = []
         subscriber_id: str | None = None
+        issue_date = None  # every edition in one send shares the slot
         for window in input.topics:
             # Re-checked at send time: an unsubscribe, pause or waitlist
             # between listing and delivery is honoured.
@@ -440,6 +442,7 @@ def gather_digest_content(input: GatherContentInput) -> GatheredContent | None:
             edition = db.get(models.TopicEdition, window.edition_id)
             if edition is None or not edition.papers:
                 continue
+            issue_date = edition.slot.astimezone(SEND_TIME_ZONE).date()
             relevance = crud.relevance_by_paper(db, edition.topic_id, [p.id for p in edition.papers])
             batch = DigestForEmail(
                 generated_at=edition.window_end,
@@ -461,6 +464,7 @@ def gather_digest_content(input: GatherContentInput) -> GatheredContent | None:
             sections,
             summaries_enabled=get_settings().summaries_enabled,
             links=_email_links(db, subscriber_id, [s.topic_id for s in sections]),
+            issue_date=issue_date,
         )
         return GatheredContent(content=content, as_of=as_of, subscription_ids=included)
     finally:

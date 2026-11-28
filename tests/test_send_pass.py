@@ -15,7 +15,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 from app import crud, models
-from app.cadence import latest_slot
+from app.cadence import SEND_TIME_ZONE, latest_slot
 from app.temporal import activities as temporal_activities
 from app.temporal.types import PrepTopicInput
 from app.temporal.workflows import (
@@ -107,6 +107,22 @@ async def test_send_uses_the_stored_edition_and_makes_no_llm_arxiv_or_hindex_cal
     assert text.index("2611 P2") < text.index("2611 P1")  # the edition's order, not the scoring's
     db_session.expire_all()
     assert db_session.get(models.Subscription, sub.id).last_sent_at > NOW - timedelta(days=1)
+
+
+async def test_email_header_is_dated_by_the_editions_slot(db_session, temporal_client, monkeypatch):
+    """A caught-up send keeps its slot, so the header names the slot's
+    Monday (in the send time zone), not the day the email went out."""
+    _no_external_calls(monkeypatch)
+    topic = _make_topic(db_session)
+    _sub(db_session, topic, "me@example.com")
+    p1, p2 = _papers(db_session, topic, 2, completed_at=NOW - timedelta(days=2))
+    _edition(db_session, topic, [p2, p1], start=NOW - timedelta(days=5), end=NOW - timedelta(days=1))
+
+    assert await _send(temporal_client) == 1
+
+    [(_, content)] = FakeEmailSender.sent
+    d = SLOT.astimezone(SEND_TIME_ZONE).date()
+    assert f"Week of {d:%B} {d.day}, {d.year}" in content.text_body
 
 
 async def test_a_topic_whose_prep_never_ran_is_prepped_by_the_send(db_session, temporal_client):

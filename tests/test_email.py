@@ -1,5 +1,5 @@
 import re
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from email import message_from_string
 from html.parser import HTMLParser
 
@@ -193,8 +193,8 @@ def test_regression_same_day_runs_and_fetch_date_mislabeling():
     them empty) plus a week of empty daily runs, and one run that fetched 25
     papers all *submitted* Sept 15. It rendered "September 16" four times,
     a heading for every empty run, and filed all 25 papers under the day they
-    were fetched. Each date must now appear once, only for days that have
-    papers, and be the papers' own submission date."""
+    were fetched. Each paper must now carry its own submission date, and
+    empty runs must leave no trace."""
     backlog = [_paper(f"2609.{i:05d}", day=15) for i in range(25)]
     digests = [
         _digest([], day=16, hour=1),
@@ -207,10 +207,10 @@ def test_regression_same_day_runs_and_fetch_date_mislabeling():
     section = build_topic_section("RLHF", digests)
     content = render_digest_email([section])
 
-    assert _date_headers(content.text_body) == ["September 15, 2026"]
-    assert "September 16" not in content.text_body
-    assert content.html_body.count("<h3>") == 1
-    assert "<h3>September 15, 2026</h3>" in content.html_body
+    assert _date_headers(content.text_body) == []
+    for body in (content.text_body, content.html_body):
+        assert body.count("Submitted September 15, 2026") == 25
+        assert "September 16" not in body
     assert content.subject == "RLHF: 25 new papers"
     assert content.text_body.count("https://arxiv.org/abs/") == 25
 
@@ -219,23 +219,60 @@ def test_section_is_none_when_every_digest_is_empty():
     assert build_topic_section("RLHF", [_digest([], day=d) for d in (16, 17, 18)]) is None
 
 
-def test_papers_grouped_by_submission_date_newest_first_each_date_once():
-    # Papers from the same day arrive via two different runs - still one heading.
+def test_papers_are_numbered_best_first_with_no_day_headings():
+    """A weekly email reads as one ranked list: no per-day headings, each
+    paper numbered and dated on its own line."""
     digests = [
-        _digest([_paper("a", day=20), _paper("b", day=22)], day=23),
-        _digest([_paper("c", day=22), _paper("d", day=25)], day=26),
+        _digest([_paper("a", day=20, relevance=9), _paper("b", day=22, relevance=3)], day=23),
+        _digest([_paper("c", day=22, relevance=6), _paper("d", day=25, relevance=1)], day=26),
     ]
 
     content = render_digest_email([build_topic_section("RLHF", digests)])
 
-    assert _date_headers(content.text_body) == [
-        "September 25, 2026",
-        "September 22, 2026",
-        "September 20, 2026",
+    text = content.text_body
+    assert _date_headers(text) == []
+    assert "<h3>" not in content.html_body
+    assert text.index("1. Paper a") < text.index("2. Paper c") < text.index("3. Paper b") < text.index("4. Paper d")
+    assert "Submitted September 20, 2026 · https://arxiv.org/abs/a" in text
+
+
+def test_each_paper_links_to_its_arxiv_page_and_pdf():
+    content = render_digest_email([_section("RLHF", [_paper("2609.00001", "First", day=5)])])
+
+    html = content.html_body
+    assert 'href="https://arxiv.org/abs/2609.00001"' in html
+    assert 'href="https://arxiv.org/pdf/2609.00001"' in html
+    assert "Submitted September 5, 2026 · arXiv:2609.00001" in html
+
+
+def test_header_names_the_week_and_counts_papers_and_topics():
+    sections = [
+        _section("RLHF", [_paper("r1", day=1), _paper("r2", day=2)]),
+        _section("PINNs", [_paper("p1", day=1)]),
     ]
-    body = content.text_body
-    assert body.index("Paper d") < body.index("Paper b") < body.index("Paper a")
-    assert body.index("Paper c") < body.index("September 20, 2026")
+
+    content = render_digest_email(sections, issue_date=date(2026, 11, 23))
+
+    for body in (content.text_body, content.html_body):
+        assert "Papers Weekly" in body
+        assert "Week of November 23, 2026 · 3 papers across 2 topics" in body
+        assert "RLHF (2) · PINNs (1)" in body
+
+
+def test_single_topic_header_skips_the_topic_count():
+    content = render_digest_email([_section("RLHF", [_paper("a", day=1)])], issue_date=date(2026, 11, 23))
+
+    assert "Week of November 23, 2026 · 1 paper\n" in content.text_body
+    assert "across" not in content.text_body
+
+
+def test_overview_is_labeled_the_week_in_brief():
+    section = build_topic_section("RLHF", [_digest([_paper("a", day=1)], overview="A busy week.")])
+
+    content = render_digest_email([section])
+
+    assert "The week in brief: A busy week." in content.text_body
+    assert "The week in brief" in content.html_body and "A busy week." in content.html_body
 
 
 def test_paper_found_by_two_runs_is_listed_once():
@@ -253,7 +290,7 @@ def test_paper_found_by_two_runs_is_listed_once():
 def test_paper_without_submission_date_falls_back_to_its_run_date():
     section = build_topic_section("RLHF", [_digest([_paper("x")], day=21)])
 
-    assert _date_headers(render_digest_email([section]).text_body) == ["September 21, 2026"]
+    assert "Submitted September 21, 2026" in render_digest_email([section]).text_body
 
 
 def test_max_papers_without_ranking_signals_keeps_the_newest_and_reports_the_rest():
@@ -270,8 +307,8 @@ def test_max_papers_without_ranking_signals_keeps_the_newest_and_reports_the_res
     assert content.subject == "RLHF: 10 new papers"
     assert content.text_body.count("https://arxiv.org/abs/") == 10
     assert "abs/p1\n" not in content.text_body and "abs/p2\n" not in content.text_body
-    assert "+ 2 more RLHF papers not shown (showing the top 10)." in content.text_body
-    assert "2 more RLHF papers not shown" in content.html_body
+    assert "2 more RLHF papers matched; showing your top 10." in content.text_body
+    assert "2 more RLHF papers matched; showing your top 10." in content.html_body
 
 
 def test_max_papers_keeps_the_highest_ranked_not_the_newest():
@@ -303,7 +340,7 @@ def test_max_papers_of_one_keeps_only_the_best_paper():
     assert content.text_body.count("https://arxiv.org/abs/") == 1
 
 
-def test_kept_papers_are_laid_out_newest_day_first_best_first_within_a_day():
+def test_kept_papers_are_laid_out_best_first_regardless_of_day():
     papers = [
         _paper("d12-weak", day=12, hour=18, relevance=3),
         _paper("d12-strong", day=12, hour=9, relevance=9),
@@ -312,11 +349,7 @@ def test_kept_papers_are_laid_out_newest_day_first_best_first_within_a_day():
 
     section = build_topic_section("RLHF", [_digest(papers)])
 
-    assert [p.arxiv_id for p in section.papers] == ["d12-strong", "d12-weak", "d10"]
-    assert _date_headers(render_digest_email([section]).text_body) == [
-        "September 12, 2026",
-        "September 10, 2026",
-    ]
+    assert [p.arxiv_id for p in section.papers] == ["d10", "d12-strong", "d12-weak"]
 
 
 def test_h_index_breaks_a_relevance_tie_and_venue_tips_a_close_call():
@@ -335,7 +368,7 @@ def test_no_omitted_note_when_under_the_cap():
     section = _section("RLHF", [_paper("a", day=1)], max_papers=10)
 
     assert section.omitted == 0
-    assert "not shown" not in render_digest_email([section]).text_body
+    assert "matched; showing" not in render_digest_email([section]).text_body
 
 
 def test_overviews_only_from_runs_whose_papers_made_the_cut():
@@ -365,7 +398,7 @@ def test_combined_email_for_the_10_5_5_subscription_mix():
 
     content = render_digest_email(sections)
 
-    assert content.subject == "Research digest: 20 new papers (RLHF, PINNs, Numerical Analysis)"
+    assert content.subject == "Papers Weekly: 20 new papers (RLHF, PINNs, Numerical Analysis)"
     text = content.text_body
     rlhf_at, pinn_at, na_at = (
         text.index("RLHF - 10 new papers"),
@@ -376,12 +409,12 @@ def test_combined_email_for_the_10_5_5_subscription_mix():
     assert text[rlhf_at:pinn_at].count("https://arxiv.org/abs/rlhf") == 10
     assert text[pinn_at:na_at].count("https://arxiv.org/abs/pinn") == 5
     assert text[na_at:].count("https://arxiv.org/abs/na") == 5
-    assert "+ 4 more RLHF papers not shown" in text
-    assert "+ 3 more PINNs papers not shown" in text
-    assert "+ 25 more Numerical Analysis papers not shown" in text
+    assert "4 more RLHF papers matched; showing your top 10." in text
+    assert "3 more PINNs papers matched; showing your top 5." in text
+    assert "25 more Numerical Analysis papers matched; showing your top 5." in text
 
     html_body = content.html_body
-    assert html_body.count("<h2>") == 3
+    assert html_body.count("<h2 ") == 3
     assert html_body.count('<a href="https://arxiv.org/abs/') == 20
     _assert_well_formed_html(html_body)
 
@@ -395,7 +428,7 @@ def test_every_paper_has_title_summary_and_link_in_both_bodies():
     for body in (content.text_body, content.html_body):
         assert "First" in body and "First summary." in body and "Second" in body
         assert "arxiv.org/abs/2609.00001" in body and "arxiv.org/abs/2609.00002" in body
-    assert '<a href="https://arxiv.org/abs/2609.00002">' in content.html_body
+    assert 'href="https://arxiv.org/abs/2609.00002"' in content.html_body
 
 
 def test_html_escapes_titles_and_summaries():

@@ -209,6 +209,6 @@ def test_similar_earlier_paper_is_shown():
     content = render_digest_email([section])
 
     assert "  Similar earlier paper: Old <Paper> https://arxiv.org/abs/2609.00001" in content.text_body
-    assert (
-        '<em>Similar earlier paper:</em> <a href="https://arxiv.org/abs/2609.00001">Old &lt;Paper&gt;</a>'
-    ) in content.html_body
+    html = content.html_body
+    assert "Similar earlier paper:" in html and 'href="https://arxiv.org/abs/2609.00001"' in html
+    assert "Old &lt;Paper&gt;" in html
