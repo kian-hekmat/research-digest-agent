@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Literal, Optional
+from typing import Annotated, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
@@ -47,6 +47,43 @@ class TopicOut(BaseModel):
     query: str
     description: Optional[str] = None
     created_at: datetime
+    last_checked_at: Optional[datetime] = None
+
+
+# ---------- the topic catalog (admin) ----------
+_Phrase = Annotated[str, Field(min_length=1, max_length=100)]
+
+
+class CatalogTopicIn(BaseModel):
+    name: str = Field(..., min_length=1, max_length=200)
+    area: str = Field(..., min_length=1, max_length=100, description="Groups the public /topics page")
+    phrases: list[_Phrase] = Field(..., min_length=1, max_length=12, description="Matched with OR")
+    description: Optional[str] = Field(None, max_length=2000, description="Guides the relevance rating")
+
+
+class CatalogTopicUpdate(BaseModel):
+    """Partial update; a field left out (or null, except `description`)
+    stays as it is. New phrases rebuild the query and are measured again."""
+
+    name: Optional[str] = Field(None, min_length=1, max_length=200)
+    area: Optional[str] = Field(None, min_length=1, max_length=100)
+    phrases: Optional[list[_Phrase]] = Field(None, min_length=1, max_length=12)
+    description: Optional[str] = Field(None, max_length=2000)
+    listed: Optional[bool] = None
+
+
+class CatalogTopicOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    name: str
+    area: Optional[str] = None
+    phrases: list[str]
+    query: str
+    description: Optional[str] = None
+    listed: bool
+    per_week: Optional[float] = None
+    per_week_checked_at: Optional[datetime] = None
     last_checked_at: Optional[datetime] = None
 
 

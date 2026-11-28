@@ -195,6 +195,9 @@ class Settings(BaseSettings):
     # far. Without it, a rarely-matched phrase's first fetch took its 100
     # newest matches however old (the Nov 23 digest went back to Feb 2025).
     max_paper_age_days: int = 14
+    # A topic goes into the catalog only above this many recent arXiv
+    # matches a week (app.catalog.weekly_volume), unless the owner forces it.
+    catalog_min_per_week: float = 5.0
 
     # --- ranking (app.services.ranking) ---
     # Author h-indices come from Semantic Scholar when a key is set (fresher

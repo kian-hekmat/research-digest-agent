@@ -30,13 +30,10 @@ def normalize_query(query: str) -> str:
     return phrase
 
 
-def catalog_query(phrases: list[str]) -> str:
-    """A catalog topic's arXiv query: each phrase as an exact match, OR'd.
-
-    Phrases lose quotes and extra whitespace, and a repeat (ignoring case)
-    is dropped. A phrase holding query syntax (a field prefix, parentheses or
-    AND/OR) raises ValueError, as does an empty list. The result starts with
-    a field prefix, so arxiv.py sends it as written."""
+def clean_phrases(phrases: list[str]) -> list[str]:
+    """A catalog topic's phrases without quotes, extra whitespace or repeats
+    (ignoring case). A phrase holding query syntax (a field prefix,
+    parentheses or AND/OR) raises ValueError, as does an empty list."""
     cleaned: list[str] = []
     for raw in phrases:
         phrase = " ".join(raw.translate(_QUOTES).split())
@@ -47,7 +44,13 @@ def catalog_query(phrases: list[str]) -> str:
         cleaned.append(phrase)
     if not cleaned:
         raise ValueError("A catalog topic needs at least one phrase.")
-    return " OR ".join(f'all:"{p}"' for p in cleaned)
+    return cleaned
+
+
+def catalog_query(phrases: list[str]) -> str:
+    """A catalog topic's arXiv query: each cleaned phrase as an exact match,
+    OR'd. It starts with a field prefix, so arxiv.py sends it as written."""
+    return " OR ".join(f'all:"{p}"' for p in clean_phrases(phrases))
 
 
 def validate_public_query(query: str, settings: Settings | None = None) -> str:
