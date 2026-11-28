@@ -134,7 +134,18 @@ There is no linter or formatter configured. CI (`.github/workflows/ci.yml`) runs
 
 ## Working in this repo
 
-- **Git.** Commit straight to `main` frequently, writing commit messages in under 70 characters tagged as either [FIX] for a bug, [REF] for cleanup that changes no behavior, and [IMP] for improvement or new behavior.  While working, push to `origin/main` yourself about every 15–20 minutes, so commits never pile up unpushed; how many commits that covers is your call. Run the full suite before each push and never push a failing one. Pushing doesn't deploy: deploying to the server still needs the owner's go-ahead. No branches, no pull requests. Commit and push as the repo's git user (Kian's account), with no Claude or AI attribution anywhere: no `Co-Authored-By`, no "Generated with" lines and no "authored by Claude", in commits, comments or docs. Commit messages are lowercase past-tense sentences after the tag.
+- **Git.** Commit straight to `main` frequently, writing commit messages in under 70 characters that start with one of the tags listed below.  While working, push to `origin/main` yourself about every 15–20 minutes, so commits never pile up unpushed; how many commits that covers is your call. Run the full suite before each push and never push a failing one. Pushing doesn't deploy: deploying to the server still needs the owner's go-ahead. No branches, no pull requests. Commit and push as the repo's git user (Kian's account), with no Claude or AI attribution anywhere: no `Co-Authored-By`, no "Generated with" lines and no "authored by Claude", in commits, comments or docs. Commit messages are lowercase past-tense sentences after the tag.
+  - `[FIX]` bug fixes: mostly in the stable version, but also for a recent bug in development.
+  - `[REF]` refactoring: a feature heavily rewritten.
+  - `[ADD]` adding new modules.
+  - `[REM]` removing resources: dead code, views, modules, ...
+  - `[REV]` reverting a commit that causes issues or isn't wanted.
+  - `[MOV]` moving files, with `git mv` and no content change in the moved file (otherwise Git can lose its history); also for moving code from one file to another.
+  - `[REL]` release commits: new major or minor stable versions.
+  - `[IMP]` improvements: most incremental changes in development that fit no other tag.
+  - `[MERGE]` merge commits: forward ports of bug fixes, or the main commit of a feature made of several separate commits.
+  - `[CLN]` code cleanup.
+  - `[LINT]` linting passes.
 - **Deploying.** Production runs what's pushed to `main`, once it's pulled on the server. Run the full suite locally before pushing. Then on the server: `git pull && $C up -d --build`. Before deploying a change to workflows or models:
   1. confirm nothing is running on the server;
   2. pause `daily-topic-digests`, `send-prep` and `weekly-digest-emails` with `temporal schedule toggle --pause`;
