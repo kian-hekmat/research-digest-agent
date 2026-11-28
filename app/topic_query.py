@@ -1,11 +1,11 @@
-"""Topic query normalization and public-input validation.
+"""Topic query normalization, and building a catalog topic's query from
+its phrases.
 
-Normalizing makes "RLHF", " rlhf " and '"RLHF"' one shared topic, so public
-subscribers who type the same thing differently share one arXiv fetch.
+Normalizing makes "RLHF", " rlhf " and '"RLHF"' one topic, so the same
+query typed differently shares one arXiv fetch.
 """
 import re
 
-from app.config import Settings, get_settings
 from app.services.arxiv import FIELD_PREFIX
 
 _QUOTES = str.maketrans("", "", '"“”')
@@ -51,22 +51,3 @@ def catalog_query(phrases: list[str]) -> str:
     """A catalog topic's arXiv query: each cleaned phrase as an exact match,
     OR'd. It starts with a field prefix, so arxiv.py sends it as written."""
     return " OR ".join(f'all:"{p}"' for p in clean_phrases(phrases))
-
-
-def validate_public_query(query: str, settings: Settings | None = None) -> str:
-    """Normalize a public subscriber's topic, or raise ValueError with a
-    message that is safe to show them."""
-    settings = settings or get_settings()
-    if FIELD_PREFIX.match(query.strip()):
-        raise ValueError(
-            'Enter a phrase, like "physics-informed neural networks". '
-            "Category and field searches aren't available."
-        )
-    phrase = normalize_query(query)
-    if len(phrase) > settings.max_query_length:
-        raise ValueError(f"Topics can be at most {settings.max_query_length} characters.")
-    if not re.match(settings.public_query_pattern, phrase):
-        raise ValueError(
-            "Topics can use letters, numbers, spaces and basic punctuation only."
-        )
-    return phrase

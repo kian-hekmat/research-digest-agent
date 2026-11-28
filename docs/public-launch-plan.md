@@ -164,7 +164,7 @@ The commands are in `docs/deploy.md`.
    - Each topic row gets a datalist with count and phrases.
    - Only listed names are accepted.
    - Manage cards show count and phrases.
-   - Public free-text topics are removed (`validate_public_query` and the public query settings).
+   - Public free-text topics are removed (`validate_public_query`, `max_query_length` and `public_query_pattern`; done 2026-11-28).
    - A public `/catalog` page lists the catalog by area; signup and manage link to it. Built 2026-11-28.
 5. `[IMP]` **Topic requests.**
    - A `topic_requests` table (subscriber, text, status, reason, topic, timestamps) and the request box on the manage page, for confirmed readers only.
