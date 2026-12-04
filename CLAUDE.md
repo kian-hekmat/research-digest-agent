@@ -107,7 +107,7 @@ There is no linter or formatter configured. CI (`.github/workflows/ci.yml`) runs
 
 **Spend guard** (`app/services/spend.py`, `app/spend_ledger.py`).
 - Every OpenAI call goes through `Summarizer._complete` or `Embedder` with a `DbLedger`, which writes `llm_usage` rows. Summaries and embeddings are OpenAI-only.
-- The monthly budget is $50 (`openai_monthly_budget_usd`); the OpenAI project's own hard limit is about $55. At 80% the owner gets an email alert; at 100% chat calls return None (not an error) while embeddings continue.
+- The monthly budget is $8 in production (`OPENAI_MONTHLY_BUDGET_USD`; the code default is $50). Keep it below the OpenAI org's own hard limit, $10 since 2026-12-03, when production moved to a new OpenAI account. At 80% the owner gets an email alert; at 100% chat calls return None (not an error) while embeddings continue.
 - Owner alerts go through `app.alerts.send_alert`, deduped by a dated key in `sent_alerts`.
 
 **Public pages** (Phase 3a, `app/routers/public.py`). Plain server-rendered Jinja templates sharing one inline stylesheet and footer in `base.html`. A nicer frontend comes after launch.
